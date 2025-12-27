@@ -65,6 +65,9 @@ public:
     void send_key_event(U32 key, bool down);
     void send_pointer_event(U8 button_mask, U16 x, U16 y);
     void send_cut_text(const std::string& text);
+
+    // Convenience functions
+    void send_ctrl_alt_delete();
     
     // Process incoming messages (non-blocking)
     // Returns true if a message was processed, false if no message available

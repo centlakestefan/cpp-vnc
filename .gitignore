@@ -21,3 +21,4 @@ team.json
 backup.json
 work/
 frontend/package-lock.json
+*.png

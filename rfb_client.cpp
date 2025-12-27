@@ -2,6 +2,12 @@
 #include <stdexcept>
 #include <cstring>
 
+// TODO: When implementing encoding support in parse_framebuffer_update(), include these headers:
+// #include "rfb_encoding_rre.hpp"      // For decode_rre()
+// #include "rfb_encoding_hextile.hpp"  // For decode_hextile()
+// #include "rfb_encoding_trle.hpp"     // For decode_trle()
+// #include "rfb_encoding_zrle.hpp"     // For decode_zrle()
+
 namespace rfb {
 
 namespace {
@@ -262,6 +268,23 @@ void Client::send_cut_text(const std::string& text) {
     connection_.send(data.data(), data.size());
 }
 
+void Client::send_ctrl_alt_delete() {
+    // X11 keysym values for Ctrl-Alt-Delete
+    constexpr U32 XK_Control_L = 0xffe3;
+    constexpr U32 XK_Alt_L = 0xffe9;
+    constexpr U32 XK_Delete = 0xffff;
+
+    // Send key down events in sequence
+    send_key_event(XK_Control_L, true);
+    send_key_event(XK_Alt_L, true);
+    send_key_event(XK_Delete, true);
+
+    // Send key up events in reverse order
+    send_key_event(XK_Delete, false);
+    send_key_event(XK_Alt_L, false);
+    send_key_event(XK_Control_L, false);
+}
+
 bool Client::process_message() {
     if (!is_connected()) {
         return false;
@@ -351,30 +374,98 @@ void Client::parse_framebuffer_update() {
         rect.height = from_network_u16(height);
         rect.encoding_type = from_network_s32(encoding);
         
-        // For now, read pixel data based on encoding type
-        // This is simplified - full implementation would decode based on encoding
+        // Read pixel data based on encoding type
         size_t pixel_data_size = 0;
-        
+        size_t bytes_per_pixel = server_init_.pixel_format.bits_per_pixel / 8;
+
         switch (static_cast<EncodingType>(rect.encoding_type)) {
             case EncodingType::Raw:
                 // Raw encoding: width * height * bytes_per_pixel
-                pixel_data_size = rect.width * rect.height * 
-                                 (server_init_.pixel_format.bits_per_pixel / 8);
+                pixel_data_size = rect.width * rect.height * bytes_per_pixel;
                 break;
-                
+
             case EncodingType::CopyRect:
                 // CopyRect: 4 bytes (src_x and src_y)
                 pixel_data_size = 4;
                 break;
-                
+
+            case EncodingType::CursorPseudo:
+                // Cursor pseudo-encoding: pixel data + bitmask
+                // Pixel data: width * height * bytes_per_pixel
+                // Bitmask: floor((width + 7) / 8) * height
+                pixel_data_size = rect.width * rect.height * bytes_per_pixel +
+                                 ((rect.width + 7) / 8) * rect.height;
+                break;
+
+            case EncodingType::DesktopSizePseudo:
+                // DesktopSize has no data
+                pixel_data_size = 0;
+                break;
+
+            // TODO: Integrate RRE (Rise-and-Run-length Encoding) decoder
+            // RFC 6143 Section 7.6.4: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.4
+            // Decoder already exists: decode_rre() in rfb_encoding_rre.hpp
+            // Implementation steps:
+            //   1. Read U32 num_subrects (4 bytes)
+            //   2. Read background pixel (bytes_per_pixel bytes)
+            //   3. For each subrect: read pixel + x + y + width + height (bytes_per_pixel + 8 bytes)
+            //   4. Calculate total size and read that many bytes
+            //   5. Call decode_rre(rect.pixel_data, rect.width, rect.height, server_init_.pixel_format)
+            // case EncodingType::RRE:
+            //     pixel_data_size = calculate_rre_size(...);  // Need to peek at stream
+            //     break;
+
+            // TODO: Integrate Hextile encoding decoder
+            // RFC 6143 Section 7.7.4: https://datatracker.ietf.org/doc/html/rfc6143#section-7.7.4
+            // Decoder already exists: decode_hextile() in rfb_encoding_hextile.hpp
+            // Implementation steps:
+            //   1. Process tiles (16x16 or smaller at edges) left-to-right, top-to-bottom
+            //   2. For each tile: read flags byte, then read variable data based on flags
+            //   3. Hextile is complex - data size depends on flags, must parse sequentially
+            //   4. Consider using a helper function to parse incrementally
+            // case EncodingType::Hextile:
+            //     pixel_data_size = parse_hextile_size(...);  // Must parse to know size
+            //     break;
+
+            // TODO: Integrate TRLE (Tight Run-Length Encoding) decoder
+            // RFC 6143 Section 7.6.6: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.6
+            // Decoder already exists: decode_trle() in rfb_encoding_trle.hpp
+            // Implementation steps:
+            //   1. Process tiles (16x16 or smaller at edges) left-to-right, top-to-bottom
+            //   2. For each tile: read type byte, optionally palette, then RLE/packed data
+            //   3. Data size is variable, must parse incrementally
+            // case EncodingType::TRLE:
+            //     pixel_data_size = parse_trle_size(...);  // Must parse to know size
+            //     break;
+
+            // TODO: Integrate ZRLE (Zlib Run-Length Encoding) decoder
+            // RFC 6143 Section 7.6.5: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.5
+            // Decoder already exists: decode_zrle() in rfb_encoding_zrle.hpp
+            // Implementation steps:
+            //   1. Read U32 compressed_length (4 bytes)
+            //   2. Read compressed_length bytes of zlib-compressed data
+            //   3. Call decode_zrle() which will decompress and decode
+            //   4. This is simpler than Hextile/TRLE because size is explicitly given
+            // case EncodingType::ZRLE:
+            //     {
+            //         std::vector<U8> len_bytes = read_bytes(4);
+            //         U32 compressed_length = from_network_u32(*reinterpret_cast<U32*>(len_bytes.data()));
+            //         pixel_data_size = 4 + compressed_length;
+            //     }
+            //     break;
+
             default:
-                // For other encodings, we need to read based on the encoding specification
-                // This is a simplified version - full implementation would handle all encodings
-                // For now, we'll handle it as if there's no pixel data
+                // Unknown encoding - this will cause protocol desynchronization!
+                // CRITICAL: If server sends an encoding we don't support, we cannot
+                // determine how many bytes to read, causing all future messages to fail.
+                // Solution: Only advertise encodings we can actually decode in SetEncodings.
+                if (callbacks_.on_error) {
+                    callbacks_.on_error("Unsupported encoding type: " + std::to_string(rect.encoding_type));
+                }
                 pixel_data_size = 0;
                 break;
         }
-        
+
         if (pixel_data_size > 0) {
             rect.pixel_data = read_bytes(pixel_data_size);
         }
