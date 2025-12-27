@@ -136,11 +136,23 @@ cc_library(
 )
 
 cc_library(
+    name = "rfb_websocket",
+    srcs = ["rfb_websocket.cpp"],
+    hdrs = ["rfb_websocket.hpp"],
+    deps = [
+        ":rfb_buffer",
+        ":rfb_transport",
+        "@openssl//:crypto",
+    ],
+)
+
+cc_library(
     name = "rfb_transport_impl",
     srcs = ["rfb_transport.cpp"],
     deps = [
         ":rfb_transport",
         ":rfb_connection",
+        ":rfb_websocket",
     ],
 )
 
@@ -365,6 +377,25 @@ cc_test(
         ":rfb_buffer",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_test(
+    name = "rfb_websocket_test",
+    srcs = ["rfb_websocket_test.cpp"],
+    deps = [
+        ":rfb_websocket",
+        ":rfb_transport_impl",
+        "@googletest//:gtest_main",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "advapi32.lib",
+            "crypt32.lib",
+            "user32.lib",
+            "ws2_32.lib",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 # Integration tests

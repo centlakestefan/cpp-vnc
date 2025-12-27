@@ -9,7 +9,8 @@
 namespace rfb {
 
 enum class TransportType {
-    TCP = 0
+    TCP = 0,
+    WEBSOCKET = 1
 };
 
 class Transport {

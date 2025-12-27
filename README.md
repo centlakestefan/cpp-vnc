@@ -42,6 +42,9 @@ The library supports multiple encoding types for efficient framebuffer transmiss
 - **Event Handling**: Keyboard, mouse/pointer, and clipboard events
 - **Callback Architecture**: Event-driven design with customizable callbacks
 - **Network Abstraction**: Clean separation of protocol logic and transport layer
+- **Transport Layer Options**: 
+  - TCP: Direct TCP socket connections
+  - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade
 - **Buffer Management**: Efficient buffer operations with automatic resizing
 - **Thread Safety**: Server supports multiple concurrent client connections
 
@@ -52,7 +55,9 @@ cpp-vnc/
 ├── rfb_types.hpp              # Core type definitions and enums
 ├── rfb_buffer.[hpp|cpp]       # Buffer operations for reading/writing protocol data
 ├── rfb_pixel_format.[hpp|cpp] # Pixel format definitions and conversions
-├── rfb_connection.[hpp|cpp]   # TCP connection abstraction
+├── rfb_transport.hpp          # Transport layer abstraction
+├── rfb_connection.[hpp|cpp]   # TCP connection implementation
+├── rfb_websocket.[hpp|cpp]    # WebSocket transport implementation
 ├── rfb_handshake.[hpp|cpp]    # Protocol handshake messages
 ├── rfb_security.[hpp|cpp]     # Security type implementations
 ├── rfb_messages.[hpp|cpp]     # Client-to-server messages
@@ -266,7 +271,62 @@ int main() {
 }
 ```
 
-## Testing
+### Using WebSocket Transport
+
+The library supports WebSocket connections in addition to direct TCP connections, enabling browser-based VNC clients and traversal through HTTP-aware firewalls.
+
+#### WebSocket Client Example
+
+```cpp
+#include "rfb_transport.hpp"
+#include "rfb_client.hpp"
+
+int main() {
+    // Create WebSocket transport
+    auto ws_transport = rfb::create_transport(rfb::TransportType::WEBSOCKET);
+    
+    // Connect to WebSocket-enabled VNC server
+    ws_transport->connect("vnc.example.com", 5900);
+    
+    // Use with RFB client (pass transport to client constructor if supported)
+    // Or use transport directly for custom implementations
+    
+    return 0;
+}
+```
+
+#### WebSocket Server Example
+
+```cpp
+#include "rfb_transport.hpp"
+
+int main() {
+    // Create WebSocket transport for server
+    auto ws_transport = rfb::create_transport(rfb::TransportType::WEBSOCKET);
+    
+    // Listen on port 5900
+    ws_transport->listen(5900);
+    
+    // Accept WebSocket connections
+    while (true) {
+        auto client = ws_transport->accept();
+        // Handle client connection
+        // Note: WebSocket handshake is automatically performed
+    }
+    
+    return 0;
+}
+```
+
+#### WebSocket Protocol Features
+
+- **HTTP/1.1 Upgrade**: Automatic upgrade from HTTP to WebSocket
+- **Binary Frames**: RFB data transmitted in WebSocket binary frames
+- **Masking**: Client-to-server frames are properly masked per RFC 6455
+- **Control Frames**: Automatic handling of Ping/Pong and Close frames
+- **Compatible API**: Same interface as TCP transport for easy switching
+
+
 
 The project includes comprehensive test coverage with over 445 test cases covering all components.
 
@@ -283,6 +343,7 @@ bazel test //:rfb_pixel_format_test
 bazel test //:rfb_messages_test
 bazel test //:rfb_encoding_raw_test
 bazel test //:rfb_encoding_zrle_test
+bazel test //:rfb_websocket_test
 
 # Integration tests
 bazel test //:rfb_integration_test
@@ -298,6 +359,7 @@ bazel test //:rfb_integration_test
 - **Security**: VNC authentication, DES encryption
 - **Encodings**: All encoding types (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE)
 - **Framebuffer**: Pixel operations, dirty region tracking
+- **Transport**: TCP and WebSocket transport implementations
 
 #### Integration Tests (~20 tests)
 - **Connection**: Handshake with/without authentication
