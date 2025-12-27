@@ -90,6 +90,7 @@ WebSocketTransport::WebSocketTransport()
       peer_addr_(""),
       host_(""),
       port_(0),
+      path_("/"),
       receive_buffer_pos_(0),
       server_mode_(false) {
 }
@@ -101,6 +102,7 @@ WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr
       peer_addr_(peer_addr),
       host_(""),
       port_(0),
+      path_("/"),
       receive_buffer_pos_(0),
       server_mode_(true) {
 }
@@ -116,6 +118,7 @@ WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
       peer_addr_(std::move(other.peer_addr_)),
       host_(std::move(other.host_)),
       port_(other.port_),
+      path_(std::move(other.path_)),
       receive_buffer_(std::move(other.receive_buffer_)),
       receive_buffer_pos_(other.receive_buffer_pos_),
       server_mode_(other.server_mode_) {
@@ -134,6 +137,7 @@ WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) no
         peer_addr_ = std::move(other.peer_addr_);
         host_ = std::move(other.host_);
         port_ = other.port_;
+        path_ = std::move(other.path_);
         receive_buffer_ = std::move(other.receive_buffer_);
         receive_buffer_pos_ = other.receive_buffer_pos_;
         server_mode_ = other.server_mode_;
@@ -151,8 +155,21 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
         throw WebSocketException("Connection already established");
     }
 
-    host_ = host;
-    port_ = port;
+    // Check if host contains a URL or just a hostname
+    if (host.find("://") != std::string::npos || host.find('/') != std::string::npos) {
+        // Parse as URL
+        parse_url(host, host_, port_, path_);
+        // If port parameter is not default (not 0), override parsed port
+        if (port != 0) {
+            port_ = port;
+        }
+    } else {
+        // Treat as hostname
+        host_ = host;
+        port_ = port;
+        path_ = "/";
+    }
+    
     server_mode_ = false;
     state_ = WebSocketState::Connecting;
 
@@ -171,8 +188,8 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
 
-    std::string port_str = std::to_string(port);
-    int status = getaddrinfo(host.c_str(), port_str.c_str(), &hints, &result);
+    std::string port_str = std::to_string(port_);
+    int status = getaddrinfo(host_.c_str(), port_str.c_str(), &hints, &result);
     if (status != 0) {
         closesocket(socket_fd_);
         socket_fd_ = INVALID_SOCKET_FD;
@@ -520,13 +537,69 @@ std::string WebSocketTransport::compute_websocket_accept(const std::string& key)
     return base64_encode(hash, SHA_DIGEST_LENGTH);
 }
 
+void WebSocketTransport::parse_url(const std::string& url, std::string& host, U16& port, std::string& path) {
+    // Parse URL in format: [ws://|wss://]host[:port][/path]
+    size_t pos = 0;
+    
+    // Skip protocol if present
+    size_t protocol_end = url.find("://");
+    if (protocol_end != std::string::npos) {
+        std::string protocol = url.substr(0, protocol_end);
+        pos = protocol_end + 3;
+        
+        // Set default port based on protocol
+        if (protocol == "ws") {
+            port = 80;
+        } else if (protocol == "wss") {
+            port = 443;
+        } else {
+            port = 80; // default
+        }
+    } else {
+        port = 80; // default port
+    }
+    
+    // Find path separator
+    size_t path_start = url.find('/', pos);
+    std::string host_port;
+    
+    if (path_start != std::string::npos) {
+        host_port = url.substr(pos, path_start - pos);
+        path = url.substr(path_start);
+    } else {
+        host_port = url.substr(pos);
+        path = "/";
+    }
+    
+    // Parse host and port
+    size_t port_sep = host_port.find(':');
+    if (port_sep != std::string::npos) {
+        host = host_port.substr(0, port_sep);
+        std::string port_str = host_port.substr(port_sep + 1);
+        try {
+            int port_val = std::stoi(port_str);
+            if (port_val > 0 && port_val <= 65535) {
+                port = static_cast<U16>(port_val);
+            }
+        } catch (...) {
+            throw WebSocketException("Invalid port number in URL");
+        }
+    } else {
+        host = host_port;
+    }
+    
+    if (host.empty()) {
+        throw WebSocketException("Invalid URL: empty host");
+    }
+}
+
 void WebSocketTransport::perform_client_handshake() {
     // Generate WebSocket key
     std::string ws_key = generate_websocket_key();
     
     // Build HTTP upgrade request
     std::ostringstream request;
-    request << "GET / HTTP/1.1\r\n";
+    request << "GET " << path_ << " HTTP/1.1\r\n";
     request << "Host: " << host_ << ":" << port_ << "\r\n";
     request << "Upgrade: websocket\r\n";
     request << "Connection: Upgrade\r\n";

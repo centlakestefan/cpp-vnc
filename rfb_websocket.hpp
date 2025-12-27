@@ -97,6 +97,7 @@ private:
     std::string peer_addr_;
     std::string host_;
     U16 port_;
+    std::string path_;
     
     // WebSocket specific state
     std::vector<U8> receive_buffer_;
@@ -116,6 +117,7 @@ private:
     bool receive_frame(std::vector<U8>& frame_data, WebSocketOpcode& opcode);
     std::string generate_websocket_key();
     std::string compute_websocket_accept(const std::string& key);
+    void parse_url(const std::string& url, std::string& host, U16& port, std::string& path);
     
     // Low-level socket operations
     void socket_send(const U8* data, size_t size);
