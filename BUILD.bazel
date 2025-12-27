@@ -1,4 +1,11 @@
+cc_library(
+    name = "rfb_pixel_format",
+    srcs = ["rfb_pixel_format.cpp"],
+    hdrs = ["rfb_pixel_format.hpp", "rfb_types.hpp"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
+    deps = [":rfb_pixel_format"],
 )
