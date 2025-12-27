@@ -48,9 +48,9 @@ public:
     void initialize(U16 width, U16 height, const PixelFormat& format);
     
     // Dimensions
-    U16 width() const { return width_; }
-    U16 height() const { return height_; }
-    const PixelFormat& pixel_format() const { return format_; }
+    U16 width() const { return m_width; }
+    U16 height() const { return m_height; }
+    const PixelFormat& pixel_format() const { return m_format; }
     
     // Pixel access - single pixel operations
     // Coordinates are (x, y) where (0, 0) is top-left
@@ -58,8 +58,8 @@ public:
     void set_pixel(U16 x, U16 y, U32 pixel);
     
     // Direct access to pixel buffer (row-major order)
-    const std::vector<U32>& pixels() const { return pixels_; }
-    std::vector<U32>& pixels() { return pixels_; }
+    const std::vector<U32>& pixels() const { return m_pixels; }
+    std::vector<U32>& pixels() { return m_pixels; }
     
     // Rectangle operations - copy rectangle data
     // Get pixels from a rectangle region
@@ -83,13 +83,13 @@ public:
     void mark_all_dirty();
     
     // Get all dirty regions
-    const std::set<Rectangle>& get_dirty_regions() const { return dirty_regions_; }
+    const std::set<Rectangle>& get_dirty_regions() const { return m_dirtyRegions; }
     
     // Clear all dirty regions
     void clear_dirty_regions();
     
     // Check if there are any dirty regions
-    bool has_dirty_regions() const { return !dirty_regions_.empty(); }
+    bool has_dirty_regions() const { return !m_dirtyRegions.empty(); }
     
     // Clear framebuffer to a single color
     void clear(U32 color = 0);
@@ -98,11 +98,11 @@ public:
     void resize(U16 new_width, U16 new_height);
     
 private:
-    U16 width_;
-    U16 height_;
-    PixelFormat format_;
-    std::vector<U32> pixels_;  // Pixel data in row-major order
-    std::set<Rectangle> dirty_regions_;
+    U16 m_width;
+    U16 m_height;
+    PixelFormat m_format;
+    std::vector<U32> m_pixels;  // Pixel data in row-major order
+    std::set<Rectangle> m_dirtyRegions;
     
     // Helper to check bounds
     void check_bounds(U16 x, U16 y) const;
@@ -110,7 +110,7 @@ private:
     
     // Helper to calculate pixel index
     size_t pixel_index(U16 x, U16 y) const {
-        return static_cast<size_t>(y) * width_ + x;
+        return static_cast<size_t>(y) * m_width + x;
     }
 };
 

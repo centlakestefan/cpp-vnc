@@ -34,20 +34,20 @@ bool Rectangle::contains(U16 px, U16 py) const {
 // Framebuffer implementation
 
 Framebuffer::Framebuffer() 
-    : width_(0), height_(0), format_() {
+    : m_width(0), m_height(0), m_format() {
 }
 
 Framebuffer::Framebuffer(U16 width, U16 height, const PixelFormat& format)
-    : width_(width), height_(height), format_(format) {
-    pixels_.resize(static_cast<size_t>(width) * height, 0);
+    : m_width(width), m_height(height), m_format(format) {
+    m_pixels.resize(static_cast<size_t>(width) * height, 0);
 }
 
 void Framebuffer::initialize(U16 width, U16 height, const PixelFormat& format) {
-    width_ = width;
-    height_ = height;
-    format_ = format;
-    pixels_.resize(static_cast<size_t>(width) * height, 0);
-    dirty_regions_.clear();
+    m_width = width;
+    m_height = height;
+    m_format = format;
+    m_pixels.resize(static_cast<size_t>(width) * height, 0);
+    m_dirtyRegions.clear();
 }
 
 void Framebuffer::check_bounds(U16 x, U16 y) const {

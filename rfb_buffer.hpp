@@ -37,21 +37,21 @@ public:
     S32 peek_s32() const;
     
     // Position management
-    size_t position() const { return read_pos_; }
+    size_t position() const { return m_readPos; }
     void set_position(size_t pos);
     void skip(size_t bytes);
     void reset();
     
     // Buffer state
-    size_t size() const { return data_.size(); }
-    size_t remaining() const { return data_.size() - read_pos_; }
+    size_t size() const { return m_data.size(); }
+    size_t remaining() const { return m_data.size() - m_readPos; }
     bool has_remaining(size_t bytes) const { return remaining() >= bytes; }
-    bool empty() const { return data_.empty(); }
+    bool empty() const { return m_data.empty(); }
     
     // Data access
-    const std::vector<U8>& data() const { return data_; }
-    const U8* raw_data() const { return data_.data(); }
-    U8* raw_data() { return data_.data(); }
+    const std::vector<U8>& data() const { return m_data; }
+    const U8* raw_data() const { return m_data.data(); }
+    U8* raw_data() { return m_data.data(); }
     
     // Buffer manipulation
     void clear();
@@ -59,8 +59,8 @@ public:
     void resize(size_t size);
     
 private:
-    std::vector<U8> data_;
-    size_t read_pos_;
+    std::vector<U8> m_data;
+    size_t m_readPos;
     
     void check_read_bounds(size_t bytes) const;
 };

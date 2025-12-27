@@ -6,11 +6,11 @@
 namespace rfb {
 
 TCPTransport::TCPTransport()
-    : socket_fd_(kInvalidSocket), state_(ConnectionState::Disconnected), blocking_(true), peer_addr_("") {
+    : m_socketFd(kInvalidSocket), m_state(ConnectionState::Disconnected), m_blocking(true), m_peerAddr("") {
 }
 
 TCPTransport::TCPTransport(socket_t fd, const std::string& peer_addr)
-    : socket_fd_(fd), state_(ConnectionState::Connected), blocking_(true), peer_addr_(peer_addr) {
+    : m_socketFd(fd), m_state(ConnectionState::Connected), m_blocking(true), m_peerAddr(peer_addr) {
 }
 
 TCPTransport::~TCPTransport() {
@@ -18,39 +18,39 @@ TCPTransport::~TCPTransport() {
 }
 
 TCPTransport::TCPTransport(TCPTransport&& other) noexcept
-    : socket_fd_(other.socket_fd_),
-      state_(other.state_),
-      blocking_(other.blocking_),
-      peer_addr_(std::move(other.peer_addr_)) {
-    other.socket_fd_ = kInvalidSocket;
-    other.state_ = ConnectionState::Disconnected;
+    : m_socketFd(other.m_socketFd),
+      m_state(other.m_state),
+      m_blocking(other.m_blocking),
+      m_peerAddr(std::move(other.m_peerAddr)) {
+    other.m_socketFd = kInvalidSocket;
+    other.m_state = ConnectionState::Disconnected;
 }
 
 TCPTransport& TCPTransport::operator=(TCPTransport&& other) noexcept {
     if (this != &other) {
         close();
-        socket_fd_ = other.socket_fd_;
-        state_ = other.state_;
-        blocking_ = other.blocking_;
-        peer_addr_ = std::move(other.peer_addr_);
+        m_socketFd = other.m_socketFd;
+        m_state = other.m_state;
+        m_blocking = other.m_blocking;
+        m_peerAddr = std::move(other.m_peerAddr);
 
-        other.socket_fd_ = kInvalidSocket;
-        other.state_ = ConnectionState::Disconnected;
+        other.m_socketFd = kInvalidSocket;
+        other.m_state = ConnectionState::Disconnected;
     }
     return *this;
 }
 
 void TCPTransport::connect(const std::string& host, U16 port) {
-    if (state_ != ConnectionState::Disconnected) {
+    if (m_state != ConnectionState::Disconnected) {
         throw ConnectionException("Connection already established");
     }
 
-    state_ = ConnectionState::Connecting;
+    m_state = ConnectionState::Connecting;
 
     // Create socket
-    socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == kInvalidSocket) {
-        state_ = ConnectionState::Error;
+    m_socketFd = socket(AF_INET, SOCK_STREAM, 0);
+    if (m_socketFd == kInvalidSocket) {
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to create socket: " + std::string(get_error_string()));
     }
 
@@ -65,31 +65,31 @@ void TCPTransport::connect(const std::string& host, U16 port) {
     std::string port_str = std::to_string(port);
     int status = getaddrinfo(host.c_str(), port_str.c_str(), &hints, &result);
     if (status != 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = ConnectionState::Error;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to resolve host: " + std::string(gai_strerror(status)));
     }
 
     // Connect to server
-    status = ::connect(socket_fd_, result->ai_addr, static_cast<int>(result->ai_addrlen));
+    status = ::connect(m_socketFd, result->ai_addr, static_cast<int>(result->ai_addrlen));
 
     // Save peer address
     struct sockaddr_in* addr_in = reinterpret_cast<struct sockaddr_in*>(result->ai_addr);
     char addr_buf[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr_in->sin_addr, addr_buf, sizeof(addr_buf));
-    peer_addr_ = std::string(addr_buf) + ":" + std::to_string(ntohs(addr_in->sin_port));
+    m_peerAddr = std::string(addr_buf) + ":" + std::to_string(ntohs(addr_in->sin_port));
 
     freeaddrinfo(result);
 
     if (status < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = ConnectionState::Error;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to connect: " + std::string(get_error_string()));
     }
 
-    state_ = ConnectionState::Connected;
+    m_state = ConnectionState::Connected;
 }
 
 void TCPTransport::listen(U16 port, int backlog) {

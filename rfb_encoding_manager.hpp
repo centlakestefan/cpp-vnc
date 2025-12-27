@@ -90,7 +90,7 @@ private:
     EncodingManager& operator=(const EncodingManager&) = delete;
     
     // Registry of encodings
-    std::map<EncodingType, EncodingInfo> encodings_;
+    std::map<EncodingType, EncodingInfo> m_encodings;
     
     // Initialize default encodings
     void initialize_default_encodings();

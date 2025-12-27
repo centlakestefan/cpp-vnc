@@ -67,8 +67,8 @@ public:
     std::string peer_address() const;
     
     // Get client information
-    const PixelFormat& client_pixel_format() const { return client_pixel_format_; }
-    const std::vector<S32>& client_encodings() const { return client_encodings_; }
+    const PixelFormat& client_pixel_format() const { return m_clientPixelFormat; }
+    const std::vector<S32>& client_encodings() const { return m_clientEncodings; }
     
     // Send server-to-client messages
     void send_framebuffer_update(const FramebufferUpdateMsg& msg);
@@ -81,20 +81,20 @@ public:
     bool process_message();
     
     // Check if session is ready (handshake complete)
-    bool is_ready() const { return ready_; }
+    bool is_ready() const { return m_ready; }
     
     // Start the session (perform handshake)
     void start();
     
 private:
-    std::unique_ptr<Transport> connection_;
-    ServerInit server_init_;
-    std::string password_;
-    ServerCallbacks callbacks_;
-    bool ready_;
+    std::unique_ptr<Transport> m_connection;
+    ServerInit m_serverInit;
+    std::string m_password;
+    ServerCallbacks m_callbacks;
+    bool m_ready;
     
-    PixelFormat client_pixel_format_;
-    std::vector<S32> client_encodings_;
+    PixelFormat m_clientPixelFormat;
+    std::vector<S32> m_clientEncodings;
     
     // Handshake process
     void perform_handshake();
@@ -133,7 +133,7 @@ public:
     // Server management
     void start(U16 display_number);
     void stop();
-    bool is_running() const { return running_; }
+    bool is_running() const { return m_running; }
     
     // Set event callbacks
     void set_callbacks(const ServerCallbacks& callbacks);
@@ -149,7 +149,7 @@ public:
     void run_event_loop();
     
     // Get list of connected sessions
-    const std::vector<std::unique_ptr<ServerSession>>& sessions() const { return sessions_; }
+    const std::vector<std::unique_ptr<ServerSession>>& sessions() const { return m_sessions; }
     
     // Broadcast message to all connected clients
     void broadcast_framebuffer_update(const FramebufferUpdateMsg& msg);
@@ -157,13 +157,13 @@ public:
     void broadcast_cut_text(const std::string& text);
     
 private:
-    std::unique_ptr<Transport> listen_connection_;
-    ServerInit server_init_;
-    std::string password_;
-    ServerCallbacks callbacks_;
-    bool running_;
+    std::unique_ptr<Transport> m_listenConnection;
+    ServerInit m_serverInit;
+    std::string m_password;
+    ServerCallbacks m_callbacks;
+    bool m_running;
     
-    std::vector<std::unique_ptr<ServerSession>> sessions_;
+    std::vector<std::unique_ptr<ServerSession>> m_sessions;
     
     // Remove disconnected sessions
     void cleanup_sessions();

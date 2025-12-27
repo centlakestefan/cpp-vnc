@@ -43,13 +43,13 @@ public:
     void close() override;
 
     // State queries
-    bool is_connected() const override { return state_ == ConnectionState::Connected; }
-    ConnectionState state() const { return state_; }
+    bool is_connected() const override { return m_state == ConnectionState::Connected; }
+    ConnectionState state() const { return m_state; }
     std::string peer_address() const override;
 
     // Blocking mode
     void set_blocking(bool blocking) override;
-    bool is_blocking() const override { return blocking_; }
+    bool is_blocking() const override { return m_blocking; }
     
     // Send operations
     void send(const Buffer& buffer) override;
@@ -71,10 +71,10 @@ public:
     bool has_data_available(int timeout_ms = 0) const override;
     
 private:
-    socket_t socket_fd_;
-    ConnectionState state_;
-    bool blocking_;
-    std::string peer_addr_;
+    socket_t m_socketFd;
+    ConnectionState m_state;
+    bool m_blocking;
+    std::string m_peerAddr;
 
     // Internal helper for accepted connections
     TCPTransport(socket_t fd, const std::string& peer_addr);

@@ -59,7 +59,7 @@ public:
     void set_callbacks(const ClientCallbacks& callbacks);
     
     // Get server information
-    const ServerInit& server_info() const { return server_init_; }
+    const ServerInit& server_info() const { return m_serverInit; }
     
     // Send client-to-server messages
     void set_pixel_format(const PixelFormat& format);
@@ -81,15 +81,15 @@ public:
     void run_event_loop();
 
 private:
-    std::unique_ptr<Transport> connection_;
-    ClientCallbacks callbacks_;
-    ServerInit server_init_;
-    bool connected_;
+    std::unique_ptr<Transport> m_connection;
+    ClientCallbacks m_callbacks;
+    ServerInit m_serverInit;
+    bool m_connected;
 
     // ZRLE decompression stream (persistent across rectangles)
     // Using unique_ptr to hide zlib implementation details
-    std::unique_ptr<z_stream> zrle_stream_;
-    bool zrle_stream_initialized_;
+    std::unique_ptr<z_stream> m_zrleStream;
+    bool m_zrleStreamInitialized;
 
     // Handshake process
     void perform_handshake(const std::string& password);

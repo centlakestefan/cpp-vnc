@@ -54,13 +54,13 @@ public:
     void close() override;
 
     // State queries
-    bool is_connected() const override { return state_ == WebSocketState::Connected; }
-    WebSocketState state() const { return state_; }
+    bool is_connected() const override { return m_state == WebSocketState::Connected; }
+    WebSocketState state() const { return m_state; }
     std::string peer_address() const override;
 
     // Blocking mode
     void set_blocking(bool blocking) override;
-    bool is_blocking() const override { return blocking_; }
+    bool is_blocking() const override { return m_blocking; }
     
     // Send operations
     void send(const Buffer& buffer) override;
@@ -82,18 +82,18 @@ public:
     bool has_data_available(int timeout_ms = 0) const override;
     
 private:
-    socket_t socket_fd_;
-    WebSocketState state_;
-    bool blocking_;
-    std::string peer_addr_;
-    std::string host_;
-    U16 port_;
-    std::string path_;
+    socket_t m_socketFd;
+    WebSocketState m_state;
+    bool m_blocking;
+    std::string m_peerAddr;
+    std::string m_host;
+    U16 m_port;
+    std::string m_path;
     
     // WebSocket specific state
-    std::vector<U8> receive_buffer_;
-    size_t receive_buffer_pos_;
-    bool server_mode_;
+    std::vector<U8> m_receiveBuffer;
+    size_t m_receiveBufferPos;
+    bool m_serverMode;
     
     // Internal helper for accepted connections
     WebSocketTransport(socket_t fd, const std::string& peer_addr);
