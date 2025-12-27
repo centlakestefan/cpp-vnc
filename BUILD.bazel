@@ -19,6 +19,13 @@ cc_library(
 )
 
 cc_library(
+    name = "rfb_security",
+    srcs = ["rfb_security.cpp"],
+    hdrs = ["rfb_security.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
+cc_library(
     name = "rfb_handshake",
     srcs = ["rfb_handshake.cpp"],
     hdrs = ["rfb_handshake.hpp"],
@@ -33,5 +40,6 @@ cc_binary(
         ":rfb_messages",
         ":rfb_server_messages",
         ":rfb_handshake",
+        ":rfb_security",
     ],
 )
