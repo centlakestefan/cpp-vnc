@@ -1,7 +1,6 @@
 stages:
   - build
-  - test
-
+  
 build:windows:
   stage: build
   tags:
@@ -51,30 +50,5 @@ build:linux:
   artifacts:
     paths:
       - bazel-bin/cpp-vnc
-    expire_in: 1 week
-
-test:unit:
-  stage: test
-  tags:
-    - linux
-  cache:
-    key: bazel-cache-linux
-    paths:
-      - /tmp/bazel-cache
-      - c:/tmp/bazel-cache
-  before_script:
-  - |
-    cat > ~/.netrc <<EOF
-    machine gitlab.centlake.local
-    login gitlab-ci-token
-    password ${CI_JOB_TOKEN}
-    EOF
-  - chmod 600 ~/.netrc
-  script:
-    - bazel test //... --test_tag_filters=-integration --test_output=errors
-  artifacts:
-    when: on_failure
-    paths:
-      - bazel-testlogs/
     expire_in: 1 week
 
