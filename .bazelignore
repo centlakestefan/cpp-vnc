@@ -1,0 +1,6 @@
+# Directories to ignore during Bazel build
+.git
+.vs
+x64
+claude-bot
+work
