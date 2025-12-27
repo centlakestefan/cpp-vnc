@@ -340,3 +340,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Integration tests
+cc_test(
+    name = "rfb_integration_test",
+    srcs = ["rfb_integration_test.cpp"],
+    deps = [
+        ":rfb_server",
+        ":rfb_client",
+        ":rfb_framebuffer",
+        ":rfb_pixel_format",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "advapi32.lib",
+            "crypt32.lib",
+            "user32.lib",
+            "ws2_32.lib",
+        ],
+        "//conditions:default": [],
+    }),
+)

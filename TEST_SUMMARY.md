@@ -1,7 +1,7 @@
-# RFB Protocol Library - Unit Test Suite
+# RFB Protocol Library - Test Suite
 
 ## Overview
-Comprehensive unit test suite for the RFB (Remote Framebuffer) Protocol library implementation. The tests cover all core components including message handling, encoding/decoding, security, and framebuffer operations.
+Comprehensive test suite for the RFB (Remote Framebuffer) Protocol library implementation. The tests cover all core components including message handling, encoding/decoding, security, framebuffer operations, and full client-server integration scenarios.
 
 ## Test Coverage
 
@@ -168,6 +168,86 @@ Comprehensive unit test suite for the RFB (Remote Framebuffer) Protocol library 
 
 **Total Tests: ~35 test cases**
 
+### 14. Integration Tests (`rfb_integration_test.cpp`)
+Comprehensive integration tests for client-server communication:
+
+#### Connection and Handshake Tests:
+- Basic connection without authentication
+- Connection with VNC authentication
+- Failed authentication with wrong password
+- Different framebuffer sizes
+- Rapid connect/disconnect cycles
+- Session management and cleanup
+
+#### Message Communication Tests:
+- SetPixelFormat message exchange
+- SetEncodings message exchange
+- FramebufferUpdateRequest and response (incremental and non-incremental)
+- KeyEvent handling
+- PointerEvent handling
+- ClientCutText handling
+- ServerCutText to client
+- Bell message
+
+#### Multi-Client Tests:
+- Multiple clients connecting simultaneously
+- Server broadcast to multiple clients
+- Client disconnection handling
+- Session cleanup after disconnection
+
+#### Error Handling Tests:
+- Invalid connection attempts
+- Server shutdown while clients connected
+- Connection error detection
+
+**Total Tests: 20 integration test cases**
+
+## Integration Test Details
+
+The integration test suite provides end-to-end testing of the RFB protocol implementation:
+
+1. **BasicConnectionNoAuth**: Tests basic TCP connection and handshake without authentication, verifies server info exchange.
+
+2. **ConnectionWithVNCAuth**: Tests complete handshake with VNC password authentication.
+
+3. **FailedAuthentication**: Verifies proper handling of incorrect password during authentication.
+
+4. **SetPixelFormat**: Tests client changing pixel format and server receiving the change.
+
+5. **SetEncodings**: Tests client setting supported encodings and server receiving the list.
+
+6. **FramebufferUpdateRequest**: Tests client requesting framebuffer updates and receiving raw encoded data.
+
+7. **KeyEvent**: Tests client sending keyboard events to server.
+
+8. **PointerEvent**: Tests client sending mouse/pointer events to server.
+
+9. **ClientCutText**: Tests clipboard text from client to server.
+
+10. **ServerCutText**: Tests clipboard text from server to client.
+
+11. **BellMessage**: Tests bell/beep notification from server to client.
+
+12. **MultipleClients**: Tests multiple clients connecting to the same server simultaneously.
+
+13. **ClientDisconnection**: Tests proper handling of client disconnection and callback notification.
+
+14. **ServerBroadcast**: Tests server broadcasting messages to all connected clients.
+
+15. **ErrorHandlingInvalidConnection**: Tests error handling for connection to non-existent server.
+
+16. **IncrementalVsNonIncrementalUpdates**: Tests distinction between incremental and full framebuffer update requests.
+
+17. **DifferentFramebufferSizes**: Tests server with non-standard framebuffer dimensions.
+
+18. **RapidConnectDisconnect**: Tests server stability under rapid connect/disconnect cycles.
+
+19. **ServerShutdownWithClients**: Tests proper cleanup when server shuts down with active clients.
+
+20. **SessionManagement**: Tests server's ability to track and manage multiple client sessions.
+
+Each integration test uses real network connections (localhost) and spawns server threads to simulate realistic usage scenarios.
+
 ## Test Execution
 
 To run all tests:
@@ -180,7 +260,22 @@ To run a specific test suite:
 bazel test //:rfb_buffer_test
 bazel test //:rfb_pixel_format_test
 bazel test //:rfb_messages_test
+bazel test //:rfb_integration_test
 # ... etc
+```
+
+To run only unit tests (exclude integration):
+```bash
+bazel test //:rfb_buffer_test //:rfb_pixel_format_test //:rfb_messages_test \
+           //:rfb_server_messages_test //:rfb_handshake_test //:rfb_security_test \
+           //:rfb_framebuffer_test //:rfb_encoding_raw_test //:rfb_encoding_copyrect_test \
+           //:rfb_encoding_rre_test //:rfb_encoding_hextile_test //:rfb_encoding_trle_test \
+           //:rfb_encoding_zrle_test
+```
+
+To run only integration tests:
+```bash
+bazel test //:rfb_integration_test
 ```
 
 ## Test Framework
@@ -190,12 +285,14 @@ All tests use Google Test (gtest) framework with the following structure:
 - Clear test naming (Component_Operation_Scenario)
 - Comprehensive assertions
 - Edge case coverage
-- Integration tests for complex scenarios
+- Unit tests for individual components
+- Integration tests for end-to-end scenarios
+- Multi-threaded testing for concurrent client connections
 
 ## Coverage Summary
 
-**Total Test Files: 13**
-**Total Test Cases: ~425+**
+**Total Test Files: 14**
+**Total Test Cases: ~445+**
 
 ### Component Coverage:
 ✅ Buffer Operations - Complete
@@ -205,19 +302,25 @@ All tests use Google Test (gtest) framework with the following structure:
 ✅ Handshake Protocol - Complete
 ✅ Security Types (None, VNC Authentication) - Complete
 ✅ Framebuffer Operations - Complete
+✅ Client-Server Integration - Complete
 
 ### Test Categories:
-- Unit tests: Basic functionality
-- Integration tests: Component interactions
-- Edge case tests: Boundary conditions
-- Error handling tests: Invalid inputs
-- Round-trip tests: Encode/decode consistency
-- Compression tests: Encoding efficiency
+- Unit tests: Basic functionality testing of individual components
+- Integration tests: Full client-server communication scenarios
+- Edge case tests: Boundary conditions and unusual inputs
+- Error handling tests: Invalid inputs and error scenarios
+- Round-trip tests: Encode/decode consistency verification
+- Compression tests: Encoding efficiency validation
+- Multi-client tests: Concurrent connection handling
+- Authentication tests: Security handshake verification
 
 ## Notes
 
 - All tests use the Google Test framework with gtest_main
 - Tests are designed to be independent and can run in any order
-- Each test file focuses on a single component
+- Each test file focuses on a single component or integration scenario
 - Network byte order (big-endian) is verified in applicable tests
 - RFC 6143 compliance is validated where applicable
+- Integration tests use real TCP connections on localhost with unique ports per test
+- Multi-threaded testing ensures thread safety of server implementation
+- Tests clean up resources properly to avoid port conflicts
