@@ -67,6 +67,16 @@ cc_library(
     deps = [":rfb_pixel_format"],
 )
 
+cc_library(
+    name = "rfb_encoding_zrle",
+    srcs = ["rfb_encoding_zrle.cpp"],
+    hdrs = ["rfb_encoding_zrle.hpp"],
+    deps = [
+        ":rfb_pixel_format",
+        "@zlib",
+    ],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -81,5 +91,6 @@ cc_binary(
         ":rfb_encoding_rre",
         ":rfb_encoding_hextile",
         ":rfb_encoding_trle",
+        ":rfb_encoding_zrle",
     ],
 )
