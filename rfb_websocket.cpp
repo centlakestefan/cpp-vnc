@@ -1,60 +1,10 @@
 #include "rfb_websocket.hpp"
+#include "rfb_platform_impl.hpp"
 #include <cerrno>
 #include <cstring>
 #include <random>
 #include <sstream>
 #include <iomanip>
-
-#ifdef _WIN32
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-    #pragma comment(lib, "ws2_32.lib")
-
-    // Windows socket compatibility
-    #define SHUT_RDWR SD_BOTH
-    #define poll WSAPoll
-    typedef int socklen_t;
-
-    // Windows uses different error codes
-    inline int get_socket_error() { return WSAGetLastError(); }
-    inline bool is_eintr() { return WSAGetLastError() == WSAEINTR; }
-    inline bool is_ewouldblock() { return WSAGetLastError() == WSAEWOULDBLOCK; }
-    inline const char* get_error_string() {
-        static thread_local char buf[256];
-        FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                      nullptr, WSAGetLastError(), 0, buf, sizeof(buf), nullptr);
-        return buf;
-    }
-
-    // Winsock initialization
-    struct WinsockInit {
-        WinsockInit() {
-            WSADATA wsa_data;
-            WSAStartup(MAKEWORD(2, 2), &wsa_data);
-        }
-        ~WinsockInit() {
-            WSACleanup();
-        }
-    };
-    static WinsockInit winsock_init;
-
-#else
-    #include <sys/socket.h>
-    #include <netinet/in.h>
-    #include <netinet/tcp.h>
-    #include <arpa/inet.h>
-    #include <unistd.h>
-    #include <fcntl.h>
-    #include <netdb.h>
-    #include <poll.h>
-
-    inline int get_socket_error() { return errno; }
-    inline bool is_eintr() { return errno == EINTR; }
-    inline bool is_ewouldblock() { return errno == EAGAIN || errno == EWOULDBLOCK; }
-    inline const char* get_error_string() { return strerror(errno); }
-
-    inline void closesocket(int fd) { ::close(fd); }
-#endif
 
 // OpenSSL for SHA-1 hashing (WebSocket handshake)
 #include <openssl/sha.h>
@@ -84,7 +34,7 @@ static std::string base64_encode(const U8* data, size_t size) {
 }
 
 WebSocketTransport::WebSocketTransport()
-    : socket_fd_(INVALID_SOCKET_FD), 
+    : socket_fd_(kInvalidSocket), 
       state_(WebSocketState::Disconnected), 
       blocking_(true), 
       peer_addr_(""),
@@ -122,7 +72,7 @@ WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
       receive_buffer_(std::move(other.receive_buffer_)),
       receive_buffer_pos_(other.receive_buffer_pos_),
       server_mode_(other.server_mode_) {
-    other.socket_fd_ = INVALID_SOCKET_FD;
+    other.socket_fd_ = kInvalidSocket;
     other.state_ = WebSocketState::Disconnected;
     other.port_ = 0;
     other.receive_buffer_pos_ = 0;
@@ -142,7 +92,7 @@ WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) no
         receive_buffer_pos_ = other.receive_buffer_pos_;
         server_mode_ = other.server_mode_;
 
-        other.socket_fd_ = INVALID_SOCKET_FD;
+        other.socket_fd_ = kInvalidSocket;
         other.state_ = WebSocketState::Disconnected;
         other.port_ = 0;
         other.receive_buffer_pos_ = 0;
@@ -175,7 +125,7 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
 
     // Create socket
     socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == INVALID_SOCKET_FD) {
+    if (socket_fd_ == kInvalidSocket) {
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to create socket: " + std::string(get_error_string()));
     }
@@ -192,7 +142,7 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
     int status = getaddrinfo(host_.c_str(), port_str.c_str(), &hints, &result);
     if (status != 0) {
         closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
+        socket_fd_ = kInvalidSocket;
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to resolve host: " + std::string(gai_strerror(status)));
     }
@@ -210,7 +160,7 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
 
     if (status < 0) {
         closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
+        socket_fd_ = kInvalidSocket;
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to connect: " + std::string(get_error_string()));
     }
@@ -238,7 +188,7 @@ void WebSocketTransport::listen(U16 port, int backlog) {
 
     // Create socket
     socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == INVALID_SOCKET_FD) {
+    if (socket_fd_ == kInvalidSocket) {
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to create socket: " + std::string(get_error_string()));
     }
@@ -254,7 +204,7 @@ void WebSocketTransport::listen(U16 port, int backlog) {
 
     if (bind(socket_fd_, reinterpret_cast<struct sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
         closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
+        socket_fd_ = kInvalidSocket;
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to bind to port: " + std::string(get_error_string()));
     }
@@ -262,7 +212,7 @@ void WebSocketTransport::listen(U16 port, int backlog) {
     // Listen for connections
     if (::listen(socket_fd_, backlog) < 0) {
         closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
+        socket_fd_ = kInvalidSocket;
         state_ = WebSocketState::Error;
         throw WebSocketException("Failed to listen: " + std::string(get_error_string()));
     }
@@ -277,17 +227,16 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
     socklen_t client_len = sizeof(client_addr);
 
     socket_t client_fd = ::accept(socket_fd_, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
-    if (client_fd == INVALID_SOCKET_FD) {
+    if (client_fd == kInvalidSocket) {
         throw WebSocketException("Failed to accept connection: " + std::string(get_error_string()));
     }
 
     // Disable Nagle's algorithm for low latency
-    int flag = 1;
-#ifdef _WIN32
-    setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&flag), sizeof(flag));
-#else
-    setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &flag, sizeof(flag));
-#endif
+    int value = 1;
+    if (platform_setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &value) < 0) {
+        closesocket(client_fd);
+        throw WebSocketException("Failed to set TCP_NODELAY: " + std::string(get_error_string()));
+    }
 
     char addr_buf[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &client_addr.sin_addr, addr_buf, sizeof(addr_buf));
@@ -311,7 +260,7 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
 }
 
 void WebSocketTransport::close() {
-    if (socket_fd_ != INVALID_SOCKET_FD) {
+    if (socket_fd_ != kInvalidSocket) {
         // Send close frame if connected
         if (state_ == WebSocketState::Connected) {
             try {
@@ -326,7 +275,7 @@ void WebSocketTransport::close() {
 
         // Close the socket
         closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
+        socket_fd_ = kInvalidSocket;
     }
     state_ = WebSocketState::Disconnected;
     peer_addr_.clear();
@@ -342,23 +291,11 @@ void WebSocketTransport::set_blocking(bool blocking) {
     throw_if_not_connected();
 
 #ifdef _WIN32
-    u_long mode = blocking ? 0 : 1;
-    if (ioctlsocket(socket_fd_, FIONBIO, &mode) != 0) {
+    if (platform_ioctlsocket(socket_fd_, blocking) != 0) {
         throw WebSocketException("Failed to set socket blocking mode: " + std::string(get_error_string()));
     }
 #else
-    int flags = fcntl(socket_fd_, F_GETFL, 0);
-    if (flags < 0) {
-        throw WebSocketException("Failed to get socket flags: " + std::string(get_error_string()));
-    }
-
-    if (blocking) {
-        flags &= ~O_NONBLOCK;
-    } else {
-        flags |= O_NONBLOCK;
-    }
-
-    if (fcntl(socket_fd_, F_SETFL, flags) < 0) {
+    if (platform_fcntl_setfl(socket_fd_, blocking) < 0) {
         throw WebSocketException("Failed to set socket flags: " + std::string(get_error_string()));
     }
 #endif
@@ -503,15 +440,9 @@ void WebSocketTransport::throw_if_not_connected() const {
 }
 
 void WebSocketTransport::set_socket_option(int level, int optname, int value) {
-#ifdef _WIN32
-    if (setsockopt(socket_fd_, level, optname, reinterpret_cast<const char*>(&value), sizeof(value)) < 0) {
+    if (platform_setsockopt(socket_fd_, level, optname, &value) < 0) {
         throw WebSocketException("Failed to set socket option: " + std::string(get_error_string()));
     }
-#else
-    if (setsockopt(socket_fd_, level, optname, &value, sizeof(value)) < 0) {
-        throw WebSocketException("Failed to set socket option: " + std::string(get_error_string()));
-    }
-#endif
 }
 
 std::string WebSocketTransport::generate_websocket_key() {
@@ -818,12 +749,7 @@ bool WebSocketTransport::receive_frame(std::vector<U8>& frame_data, WebSocketOpc
 void WebSocketTransport::socket_send(const U8* data, size_t size) {
     size_t total_sent = 0;
     while (total_sent < size) {
-#ifdef _WIN32
-        int sent = ::send(socket_fd_, reinterpret_cast<const char*>(data + total_sent),
-                         static_cast<int>(size - total_sent), 0);
-#else
-        ssize_t sent = ::send(socket_fd_, data + total_sent, size - total_sent, 0);
-#endif
+        auto sent = platform_send(socket_fd_, data + total_sent, size - total_sent);
         if (sent < 0) {
             if (is_eintr()) {
                 continue;
@@ -844,12 +770,7 @@ void WebSocketTransport::socket_send(const U8* data, size_t size) {
 void WebSocketTransport::socket_receive(U8* data, size_t size) {
     size_t total_received = 0;
     while (total_received < size) {
-#ifdef _WIN32
-        int received = ::recv(socket_fd_, reinterpret_cast<char*>(data + total_received),
-                             static_cast<int>(size - total_received), 0);
-#else
-        ssize_t received = ::recv(socket_fd_, data + total_received, size - total_received, 0);
-#endif
+        auto received = platform_recv(socket_fd_, data + total_received, size - total_received);
         if (received < 0) {
             if (is_eintr()) {
                 continue;

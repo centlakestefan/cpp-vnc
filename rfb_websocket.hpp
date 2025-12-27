@@ -3,19 +3,11 @@
 #include "rfb_types.hpp"
 #include "rfb_buffer.hpp"
 #include "rfb_transport.hpp"
+#include "rfb_platform.hpp"
 #include <string>
 #include <memory>
 #include <vector>
 #include <stdexcept>
-
-#ifdef _WIN32
-    #include <winsock2.h>
-    typedef SOCKET socket_t;
-    #define INVALID_SOCKET_FD INVALID_SOCKET
-#else
-    typedef int socket_t;
-    #define INVALID_SOCKET_FD -1
-#endif
 
 namespace rfb {
 
