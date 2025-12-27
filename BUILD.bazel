@@ -11,11 +11,19 @@ cc_library(
     deps = [":rfb_pixel_format"],
 )
 
+cc_library(
+    name = "rfb_server_messages",
+    srcs = ["rfb_server_messages.cpp"],
+    hdrs = ["rfb_server_messages.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
     deps = [
         ":rfb_pixel_format",
         ":rfb_messages",
+        ":rfb_server_messages",
     ],
 )
