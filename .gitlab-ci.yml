@@ -1,0 +1,80 @@
+stages:
+  - build
+  - test
+
+build:windows:
+  stage: build
+  tags:
+    - win64
+  cache:
+    key: bazel-cache-windows
+    paths:
+      - "c:/temp/bazel-cache"
+  before_script:
+  - |
+    $netrcContent = @"
+    machine gitlab.centlake.local
+    login gitlab-ci-token
+    password $env:CI_JOB_TOKEN
+    "@
+    $netrcPath = Join-Path $env:USERPROFILE "_netrc"
+    Set-Content -Path $netrcPath -Value $netrcContent -NoNewline
+  script:
+    - $env:USER="build"
+    - bazel build --config windows_dbg //:cpp-vnc
+  artifacts:
+    paths:
+      - bazel-bin/cpp-vnc.exe
+    expire_in: 1 week
+
+build:linux:
+  stage: build
+  tags:
+    - linux
+  cache:
+    key: bazel-cache-linux
+    paths:
+      # Cache path for Linux hosts
+      - /tmp/bazel-cache
+      # Cache path for when this runs on Windows hosts (fallback)
+      - c:/tmp/bazel-cache
+  before_script:
+  - |
+    cat > ~/.netrc <<EOF
+    machine gitlab.centlake.local
+    login gitlab-ci-token
+    password ${CI_JOB_TOKEN}
+    EOF
+  - chmod 600 ~/.netrc
+  script:
+    - bazel build //:cpp-vnc
+  artifacts:
+    paths:
+      - bazel-bin/cpp-vnc
+    expire_in: 1 week
+
+test:unit:
+  stage: test
+  tags:
+    - linux
+  cache:
+    key: bazel-cache-linux
+    paths:
+      - /tmp/bazel-cache
+      - c:/tmp/bazel-cache
+  before_script:
+  - |
+    cat > ~/.netrc <<EOF
+    machine gitlab.centlake.local
+    login gitlab-ci-token
+    password ${CI_JOB_TOKEN}
+    EOF
+  - chmod 600 ~/.netrc
+  script:
+    - bazel test //... --test_tag_filters=-integration --test_output=errors
+  artifacts:
+    when: on_failure
+    paths:
+      - bazel-testlogs/
+    expire_in: 1 week
+

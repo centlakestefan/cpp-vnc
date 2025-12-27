@@ -1,0 +1,23 @@
+.vs
+*.user
+*.sln
+x64/
+config.json
+test_vcenter_config.json
+
+# Bazel build artifacts
+bazel-*
+.bazel-cache/
+!bazel-build.ps1
+MODULE.bazel.lock
+compile_commands.json
+
+.claude/
+.tapto.db
+claude.json
+nul
+tao.log
+team.json
+backup.json
+work/
+frontend/package-lock.json
