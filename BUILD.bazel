@@ -4,8 +4,18 @@ cc_library(
     hdrs = ["rfb_pixel_format.hpp", "rfb_types.hpp"],
 )
 
+cc_library(
+    name = "rfb_messages",
+    srcs = ["rfb_messages.cpp"],
+    hdrs = ["rfb_messages.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
-    deps = [":rfb_pixel_format"],
+    deps = [
+        ":rfb_pixel_format",
+        ":rfb_messages",
+    ],
 )
