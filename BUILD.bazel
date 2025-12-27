@@ -209,3 +209,134 @@ cc_binary(
         "//conditions:default": [],
     }),
 )
+
+# Unit tests
+cc_test(
+    name = "rfb_buffer_test",
+    srcs = ["rfb_buffer_test.cpp"],
+    deps = [
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_pixel_format_test",
+    srcs = ["rfb_pixel_format_test.cpp"],
+    deps = [
+        ":rfb_pixel_format",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_messages_test",
+    srcs = ["rfb_messages_test.cpp"],
+    deps = [
+        ":rfb_messages",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_server_messages_test",
+    srcs = ["rfb_server_messages_test.cpp"],
+    deps = [
+        ":rfb_server_messages",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_handshake_test",
+    srcs = ["rfb_handshake_test.cpp"],
+    deps = [
+        ":rfb_handshake",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_security_test",
+    srcs = ["rfb_security_test.cpp"],
+    deps = [
+        ":rfb_security",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_framebuffer_test",
+    srcs = ["rfb_framebuffer_test.cpp"],
+    deps = [
+        ":rfb_framebuffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_raw_test",
+    srcs = ["rfb_encoding_raw_test.cpp"],
+    deps = [
+        ":rfb_encoding_raw",
+        ":rfb_pixel_format",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_copyrect_test",
+    srcs = ["rfb_encoding_copyrect_test.cpp"],
+    deps = [
+        ":rfb_encoding_copyrect",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_rre_test",
+    srcs = ["rfb_encoding_rre_test.cpp"],
+    deps = [
+        ":rfb_encoding_rre",
+        ":rfb_pixel_format",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_hextile_test",
+    srcs = ["rfb_encoding_hextile_test.cpp"],
+    deps = [
+        ":rfb_encoding_hextile",
+        ":rfb_pixel_format",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_trle_test",
+    srcs = ["rfb_encoding_trle_test.cpp"],
+    deps = [
+        ":rfb_encoding_trle",
+        ":rfb_pixel_format",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rfb_encoding_zrle_test",
+    srcs = ["rfb_encoding_zrle_test.cpp"],
+    deps = [
+        ":rfb_encoding_zrle",
+        ":rfb_pixel_format",
+        ":rfb_buffer",
+        "@googletest//:gtest_main",
+    ],
+)
