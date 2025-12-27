@@ -20,6 +20,9 @@ build:windows --features=-supports_dynamic_linker
 build:windows --features=-supports_pic
 # Suppress LNK4044 warnings for unrecognized Unix-style linker options
 build:windows --linkopt=/ignore:4044
+# C++ standard for Windows (MSVC)
+build:windows --cxxopt=/std:c++17
+build:windows --host_cxxopt=/std:c++17
 
 # Windows optimized build
 build:windows_opt -c opt
@@ -41,6 +44,9 @@ build:windows_dbg --linkopt=/DEBUG:FULL
 # Disk cache matching GitLab CI cache path (/tmp/bazel-cache)
 build:linux --disk_cache=/tmp/bazel-cache/
 build:linux --repo_contents_cache=/tmp/bazel-cache/repos
+# C++ standard for Linux (GCC/Clang)
+build:linux --cxxopt=-std=c++17
+build:linux --host_cxxopt=-std=c++17
 # Linux optimization mode by default
 build:linux --config=linux_opt
 
@@ -56,6 +62,9 @@ build:linux_dbg --copt=-g
 # ============================================================================
 # macOS platform settings (auto-applied on macOS)
 # ============================================================================
+# C++ standard for macOS (Clang)
+build:macos --cxxopt=-std=c++17
+build:macos --host_cxxopt=-std=c++17
 # macOS optimization mode by default
 build:macos --config=macos_opt
 
