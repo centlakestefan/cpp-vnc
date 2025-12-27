@@ -77,6 +77,13 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "rfb_pseudo_encodings",
+    srcs = ["rfb_pseudo_encodings.cpp"],
+    hdrs = ["rfb_pseudo_encodings.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -92,5 +99,6 @@ cc_binary(
         ":rfb_encoding_hextile",
         ":rfb_encoding_trle",
         ":rfb_encoding_zrle",
+        ":rfb_pseudo_encodings",
     ],
 )
