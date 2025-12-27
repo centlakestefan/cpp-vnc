@@ -53,6 +53,13 @@ cc_library(
     deps = [":rfb_pixel_format"],
 )
 
+cc_library(
+    name = "rfb_encoding_hextile",
+    srcs = ["rfb_encoding_hextile.cpp"],
+    hdrs = ["rfb_encoding_hextile.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -65,5 +72,6 @@ cc_binary(
         ":rfb_encoding_raw",
         ":rfb_encoding_copyrect",
         ":rfb_encoding_rre",
+        ":rfb_encoding_hextile",
     ],
 )
