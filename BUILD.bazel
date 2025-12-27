@@ -90,6 +90,26 @@ cc_library(
     deps = [":rfb_pixel_format"],
 )
 
+cc_library(
+    name = "rfb_connection",
+    srcs = ["rfb_connection.cpp"],
+    hdrs = ["rfb_connection.hpp"],
+    deps = [":rfb_buffer"],
+)
+
+cc_library(
+    name = "rfb_client",
+    srcs = ["rfb_client.cpp"],
+    hdrs = ["rfb_client.hpp"],
+    deps = [
+        ":rfb_connection",
+        ":rfb_handshake",
+        ":rfb_security",
+        ":rfb_messages",
+        ":rfb_server_messages",
+    ],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -107,5 +127,7 @@ cc_binary(
         ":rfb_encoding_trle",
         ":rfb_encoding_zrle",
         ":rfb_pseudo_encodings",
+        ":rfb_connection",
+        ":rfb_client",
     ],
 )
