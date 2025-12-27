@@ -2,7 +2,7 @@
 #define RFB_CLIENT_HPP
 
 #include "rfb_types.hpp"
-#include "rfb_connection.hpp"
+#include "rfb_transport.hpp"
 #include "rfb_handshake.hpp"
 #include "rfb_security.hpp"
 #include "rfb_messages.hpp"
@@ -82,7 +82,7 @@ public:
     void run_event_loop();
 
 private:
-    Connection connection_;
+    std::unique_ptr<Transport> connection_;
     ClientCallbacks callbacks_;
     ServerInit server_init_;
     bool connected_;

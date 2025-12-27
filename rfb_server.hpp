@@ -2,7 +2,7 @@
 #define RFB_SERVER_HPP
 
 #include "rfb_types.hpp"
-#include "rfb_connection.hpp"
+#include "rfb_transport.hpp"
 #include "rfb_handshake.hpp"
 #include "rfb_security.hpp"
 #include "rfb_messages.hpp"
@@ -50,7 +50,7 @@ struct ServerCallbacks {
 // Represents a single client session
 class ServerSession {
 public:
-    ServerSession(std::unique_ptr<Connection> connection, const ServerInit& server_init, 
+    ServerSession(std::unique_ptr<Transport> connection, const ServerInit& server_init,
                   const std::string& password, const ServerCallbacks& callbacks);
     ~ServerSession();
     
@@ -88,7 +88,7 @@ public:
     void start();
     
 private:
-    std::unique_ptr<Connection> connection_;
+    std::unique_ptr<Transport> connection_;
     ServerInit server_init_;
     std::string password_;
     ServerCallbacks callbacks_;
@@ -158,7 +158,7 @@ public:
     void broadcast_cut_text(const std::string& text);
     
 private:
-    Connection listen_connection_;
+    std::unique_ptr<Transport> listen_connection_;
     ServerInit server_init_;
     std::string password_;
     ServerCallbacks callbacks_;

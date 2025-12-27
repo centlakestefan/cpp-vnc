@@ -45,7 +45,7 @@ namespace {
 
 // ===== ServerSession Implementation =====
 
-ServerSession::ServerSession(std::unique_ptr<Connection> connection, const ServerInit& server_init,
+ServerSession::ServerSession(std::unique_ptr<Transport> connection, const ServerInit& server_init,
                              const std::string& password, const ServerCallbacks& callbacks)
     : connection_(std::move(connection))
     , server_init_(server_init)
@@ -458,7 +458,8 @@ std::vector<U8> ServerSession::read_bytes(size_t count) {
 // ===== Server Implementation =====
 
 Server::Server()
-    : running_(false)
+    : listen_connection_(create_transport(TransportType::TCP)),
+      running_(false)
 {
     // Set default values
     server_init_.framebuffer_width = 1024;
@@ -509,7 +510,7 @@ void Server::start(U16 display_number) {
     
     // Listen on port 5900+N
     U16 port = 5900 + display_number;
-    listen_connection_.listen(port);
+    listen_connection_->listen(port);
     running_ = true;
 }
 
@@ -524,7 +525,7 @@ void Server::stop() {
         sessions_.clear();
         
         // Close listen socket
-        listen_connection_.close();
+        listen_connection_->close();
         running_ = false;
     }
 }
@@ -536,9 +537,9 @@ bool Server::accept_client() {
     
     try {
         // Check if there's a pending connection (non-blocking)
-        listen_connection_.set_blocking(false);
+        listen_connection_->set_blocking(false);
         
-        auto client_connection = listen_connection_.accept();
+        auto client_connection = listen_connection_->accept();
         if (!client_connection) {
             return false;
         }

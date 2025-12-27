@@ -39,7 +39,11 @@ namespace {
     }
 }
 
-Client::Client() : connected_(false), zrle_stream_(nullptr), zrle_stream_initialized_(false) {
+Client::Client()
+    : connection_(create_transport(TransportType::TCP)),
+      connected_(false),
+      zrle_stream_(nullptr),
+      zrle_stream_initialized_(false) {
 }
 
 Client::~Client() {
@@ -58,7 +62,7 @@ void Client::connect(const std::string& host, U16 display_number, const std::str
     try {
         // Connect to server (port 5900+N)
         U16 port = 5900 + display_number;
-        connection_.connect(host, port);
+        connection_->connect(host, port);
         
         // Perform handshake
         perform_handshake(password);
@@ -80,7 +84,7 @@ void Client::connect(const std::string& host, U16 display_number, const std::str
 
 void Client::disconnect() {
     if (connected_) {
-        connection_.close();
+        connection_->close();
         connected_ = false;
 
         // Reset ZRLE stream on disconnect
@@ -93,7 +97,7 @@ void Client::disconnect() {
 }
 
 bool Client::is_connected() const {
-    return connected_ && connection_.is_connected();
+    return connected_ && connection_->is_connected();
 }
 
 void Client::init_zrle_stream() {
@@ -192,7 +196,7 @@ void Client::protocol_version_handshake() {
     client_version.major = 3;
     client_version.minor = 8;
     std::vector<U8> client_version_data = serialize(client_version);
-    connection_.send(client_version_data.data(), client_version_data.size());
+    connection_->send(client_version_data.data(), client_version_data.size());
 }
 
 void Client::security_handshake(const std::string& password) {
@@ -251,7 +255,7 @@ void Client::security_handshake(const std::string& password) {
     SecurityTypeSelection selection;
     selection.type = selected_type;
     std::vector<U8> selection_data = serialize(selection);
-    connection_.send(selection_data.data(), selection_data.size());
+    connection_->send(selection_data.data(), selection_data.size());
     
     // Perform security-specific handshake
     if (selected_type == SecurityType::VNCAuthentication) {
@@ -263,7 +267,7 @@ void Client::security_handshake(const std::string& password) {
         std::vector<U8> response = security_handler->process_challenge(challenge);
         
         // Send response
-        connection_.send(response.data(), response.size());
+        connection_->send(response.data(), response.size());
     }
     
     // Receive security result
@@ -292,7 +296,7 @@ void Client::initialization_handshake() {
     ClientInit client_init;
     client_init.shared_flag = 1;
     std::vector<U8> client_init_data = serialize(client_init);
-    connection_.send(client_init_data.data(), client_init_data.size());
+    connection_->send(client_init_data.data(), client_init_data.size());
     
     // Receive ServerInit (at least 24 bytes: 2+2+16+4)
     std::vector<U8> server_init_buffer = read_bytes(24);
@@ -316,14 +320,14 @@ void Client::set_pixel_format(const PixelFormat& format) {
     SetPixelFormatMsg msg;
     msg.pixel_format = format;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::set_encodings(const std::vector<S32>& encodings) {
     SetEncodingsMsg msg;
     msg.encodings = encodings;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::request_framebuffer_update(U16 x, U16 y, U16 width, U16 height, bool incremental) {
@@ -334,7 +338,7 @@ void Client::request_framebuffer_update(U16 x, U16 y, U16 width, U16 height, boo
     msg.width = width;
     msg.height = height;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::send_key_event(U32 key, bool down) {
@@ -342,7 +346,7 @@ void Client::send_key_event(U32 key, bool down) {
     msg.down_flag = down ? 1 : 0;
     msg.key = key;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::send_pointer_event(U8 button_mask, U16 x, U16 y) {
@@ -351,14 +355,14 @@ void Client::send_pointer_event(U8 button_mask, U16 x, U16 y) {
     msg.x_position = x;
     msg.y_position = y;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::send_cut_text(const std::string& text) {
     ClientCutTextMsg msg;
     msg.text = text;
     std::vector<U8> data = serialize(msg);
-    connection_.send(data.data(), data.size());
+    connection_->send(data.data(), data.size());
 }
 
 void Client::send_ctrl_alt_delete() {
@@ -384,13 +388,13 @@ bool Client::process_message() {
     }
     
     // Check if data is available (non-blocking)
-    if (!connection_.has_data_available(0)) {
+    if (!connection_->has_data_available(0)) {
         return false;
     }
     
     try {
         // Read message type
-        U8 msg_type = connection_.receive_u8();
+        U8 msg_type = connection_->receive_u8();
         
         // Process message based on type
         switch (static_cast<ServerToClientMsg>(msg_type)) {
@@ -430,7 +434,7 @@ bool Client::process_message() {
 void Client::run_event_loop() {
     while (is_connected()) {
         // Process messages with a timeout
-        if (connection_.has_data_available(100)) {
+        if (connection_->has_data_available(100)) {
             process_message();
         }
     }
@@ -519,7 +523,7 @@ void Client::parse_framebuffer_update() {
                             U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
-                            U8 subencoding = connection_.receive_u8();
+                            U8 subencoding = connection_->receive_u8();
                             rect.pixel_data.push_back(subencoding);
                             
                             if (subencoding & 1) {  // HEXTILE_RAW
@@ -540,7 +544,7 @@ void Client::parse_framebuffer_update() {
                                 }
                                 
                                 if (subencoding & 8) {  // HEXTILE_ANY_SUBRECTS
-                                    U8 num_subrects = connection_.receive_u8();
+                                    U8 num_subrects = connection_->receive_u8();
                                     rect.pixel_data.push_back(num_subrects);
                                     
                                     bool subrects_colored = (subencoding & 16) != 0;  // HEXTILE_SUBRECTS_COLORED
@@ -581,7 +585,7 @@ void Client::parse_framebuffer_update() {
                             U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
-                            U8 subencoding = connection_.receive_u8();
+                            U8 subencoding = connection_->receive_u8();
                             rect.pixel_data.push_back(subencoding);
                             
                             if (subencoding == 0) {
@@ -611,7 +615,7 @@ void Client::parse_framebuffer_update() {
                                     std::vector<U8> pixel_data = read_bytes(bytes_per_cpixel);
                                     rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
                                     
-                                    U8 run_length = connection_.receive_u8();
+                                    U8 run_length = connection_->receive_u8();
                                     rect.pixel_data.push_back(run_length);
                                     
                                     pixels_remaining -= (run_length + 1);
@@ -624,13 +628,13 @@ void Client::parse_framebuffer_update() {
                                 
                                 size_t pixels_remaining = tile_width * tile_height;
                                 while (pixels_remaining > 0) {
-                                    U8 index_and_run = connection_.receive_u8();
+                                    U8 index_and_run = connection_->receive_u8();
                                     rect.pixel_data.push_back(index_and_run);
                                     
                                     U8 palette_index = index_and_run & 127;
                                     if (index_and_run & 128) {
                                         // Run follows
-                                        U8 run_length = connection_.receive_u8();
+                                        U8 run_length = connection_->receive_u8();
                                         rect.pixel_data.push_back(run_length);
                                         pixels_remaining -= (run_length + 1);
                                     } else {
@@ -798,7 +802,7 @@ void Client::parse_server_cut_text() {
 
 std::vector<U8> Client::read_bytes(size_t count) {
     std::vector<U8> buffer(count);
-    connection_.receive(buffer.data(), count);
+    connection_->receive(buffer.data(), count);
     return buffer;
 }
 

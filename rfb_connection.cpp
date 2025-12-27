@@ -56,19 +56,19 @@
 
 namespace rfb {
 
-Connection::Connection()
+TCPTransport::TCPTransport()
     : socket_fd_(INVALID_SOCKET_FD), state_(ConnectionState::Disconnected), blocking_(true), peer_addr_("") {
 }
 
-Connection::Connection(socket_t fd, const std::string& peer_addr)
+TCPTransport::TCPTransport(socket_t fd, const std::string& peer_addr)
     : socket_fd_(fd), state_(ConnectionState::Connected), blocking_(true), peer_addr_(peer_addr) {
 }
 
-Connection::~Connection() {
+TCPTransport::~TCPTransport() {
     close();
 }
 
-Connection::Connection(Connection&& other) noexcept
+TCPTransport::TCPTransport(TCPTransport&& other) noexcept
     : socket_fd_(other.socket_fd_),
       state_(other.state_),
       blocking_(other.blocking_),
@@ -77,7 +77,7 @@ Connection::Connection(Connection&& other) noexcept
     other.state_ = ConnectionState::Disconnected;
 }
 
-Connection& Connection::operator=(Connection&& other) noexcept {
+TCPTransport& TCPTransport::operator=(TCPTransport&& other) noexcept {
     if (this != &other) {
         close();
         socket_fd_ = other.socket_fd_;
@@ -91,7 +91,7 @@ Connection& Connection::operator=(Connection&& other) noexcept {
     return *this;
 }
 
-void Connection::connect(const std::string& host, U16 port) {
+void TCPTransport::connect(const std::string& host, U16 port) {
     if (state_ != ConnectionState::Disconnected) {
         throw ConnectionException("Connection already established");
     }
@@ -143,7 +143,7 @@ void Connection::connect(const std::string& host, U16 port) {
     state_ = ConnectionState::Connected;
 }
 
-void Connection::listen(U16 port, int backlog) {
+void TCPTransport::listen(U16 port, int backlog) {
     if (state_ != ConnectionState::Disconnected) {
         throw ConnectionException("Connection already established");
     }
@@ -182,7 +182,7 @@ void Connection::listen(U16 port, int backlog) {
     state_ = ConnectionState::Connected;
 }
 
-std::unique_ptr<Connection> Connection::accept() {
+std::unique_ptr<Transport> TCPTransport::accept() {
     throw_if_not_connected();
 
     struct sockaddr_in client_addr{};
@@ -206,10 +206,10 @@ std::unique_ptr<Connection> Connection::accept() {
     std::string peer_addr = std::string(addr_buf) + ":" +
                            std::to_string(ntohs(client_addr.sin_port));
 
-    return std::unique_ptr<Connection>(new Connection(client_fd, peer_addr));
+    return std::unique_ptr<Transport>(new TCPTransport(client_fd, peer_addr));
 }
 
-void Connection::close() {
+void TCPTransport::close() {
     if (socket_fd_ != INVALID_SOCKET_FD) {
         // Graceful shutdown: signal we're done sending/receiving
         // This allows the other side to finish processing and close cleanly
@@ -223,11 +223,11 @@ void Connection::close() {
     peer_addr_.clear();
 }
 
-std::string Connection::peer_address() const {
+std::string TCPTransport::peer_address() const {
     return peer_addr_;
 }
 
-void Connection::set_blocking(bool blocking) {
+void TCPTransport::set_blocking(bool blocking) {
     throw_if_not_connected();
 
 #ifdef _WIN32
@@ -255,11 +255,11 @@ void Connection::set_blocking(bool blocking) {
     blocking_ = blocking;
 }
 
-void Connection::send(const Buffer& buffer) {
+void TCPTransport::send(const Buffer& buffer) {
     send(buffer.raw_data(), buffer.size());
 }
 
-void Connection::send(const U8* data, size_t size) {
+void TCPTransport::send(const U8* data, size_t size) {
     throw_if_not_connected();
 
     size_t total_sent = 0;
@@ -287,36 +287,36 @@ void Connection::send(const U8* data, size_t size) {
     }
 }
 
-void Connection::send_u8(U8 value) {
+void TCPTransport::send_u8(U8 value) {
     Buffer buf;
     buf.write_u8(value);
     send(buf);
 }
 
-void Connection::send_u16(U16 value) {
+void TCPTransport::send_u16(U16 value) {
     Buffer buf;
     buf.write_u16(value);
     send(buf);
 }
 
-void Connection::send_u32(U32 value) {
+void TCPTransport::send_u32(U32 value) {
     Buffer buf;
     buf.write_u32(value);
     send(buf);
 }
 
-void Connection::send_s32(S32 value) {
+void TCPTransport::send_s32(S32 value) {
     Buffer buf;
     buf.write_s32(value);
     send(buf);
 }
 
-void Connection::receive(Buffer& buffer, size_t size) {
+void TCPTransport::receive(Buffer& buffer, size_t size) {
     buffer.resize(size);
     receive(buffer.raw_data(), size);
 }
 
-void Connection::receive(U8* data, size_t size) {
+void TCPTransport::receive(U8* data, size_t size) {
     throw_if_not_connected();
 
     size_t total_received = 0;
@@ -348,35 +348,35 @@ void Connection::receive(U8* data, size_t size) {
     }
 }
 
-U8 Connection::receive_u8() {
+U8 TCPTransport::receive_u8() {
     Buffer buf;
     receive(buf, sizeof(U8));
     buf.reset();
     return buf.read_u8();
 }
 
-U16 Connection::receive_u16() {
+U16 TCPTransport::receive_u16() {
     Buffer buf;
     receive(buf, sizeof(U16));
     buf.reset();
     return buf.read_u16();
 }
 
-U32 Connection::receive_u32() {
+U32 TCPTransport::receive_u32() {
     Buffer buf;
     receive(buf, sizeof(U32));
     buf.reset();
     return buf.read_u32();
 }
 
-S32 Connection::receive_s32() {
+S32 TCPTransport::receive_s32() {
     Buffer buf;
     receive(buf, sizeof(S32));
     buf.reset();
     return buf.read_s32();
 }
 
-bool Connection::has_data_available(int timeout_ms) const {
+bool TCPTransport::has_data_available(int timeout_ms) const {
     if (!is_connected()) {
         return false;
     }
@@ -396,13 +396,13 @@ bool Connection::has_data_available(int timeout_ms) const {
     return result > 0 && (pfd.revents & POLLIN);
 }
 
-void Connection::throw_if_not_connected() const {
+void TCPTransport::throw_if_not_connected() const {
     if (state_ != ConnectionState::Connected) {
         throw ConnectionException("Socket is not connected");
     }
 }
 
-void Connection::set_socket_option(int level, int optname, int value) {
+void TCPTransport::set_socket_option(int level, int optname, int value) {
 #ifdef _WIN32
     if (setsockopt(socket_fd_, level, optname, reinterpret_cast<const char*>(&value), sizeof(value)) < 0) {
         throw ConnectionException("Failed to set socket option: " + std::string(get_error_string()));

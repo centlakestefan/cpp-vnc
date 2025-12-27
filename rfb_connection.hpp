@@ -3,6 +3,7 @@
 
 #include "rfb_types.hpp"
 #include "rfb_buffer.hpp"
+#include "rfb_transport.hpp"
 #include <string>
 #include <memory>
 #include <stdexcept>
@@ -31,52 +32,52 @@ public:
         : std::runtime_error(message) {}
 };
 
-class Connection {
+class TCPTransport : public Transport {
 public:
-    Connection();
-    ~Connection();
+    TCPTransport();
+    ~TCPTransport();
     
     // Disable copy
-    Connection(const Connection&) = delete;
-    Connection& operator=(const Connection&) = delete;
-    
+    TCPTransport(const TCPTransport&) = delete;
+    TCPTransport& operator=(const TCPTransport&) = delete;
+
     // Enable move
-    Connection(Connection&& other) noexcept;
-    Connection& operator=(Connection&& other) noexcept;
+    TCPTransport(TCPTransport&& other) noexcept;
+    TCPTransport& operator=(TCPTransport&& other) noexcept;
     
     // Connection management
-    void connect(const std::string& host, U16 port);
-    void listen(U16 port, int backlog = 5);
-    std::unique_ptr<Connection> accept();
-    void close();
-    
+    void connect(const std::string& host, U16 port) override;
+    void listen(U16 port, int backlog = 5) override;
+    std::unique_ptr<Transport> accept() override;
+    void close() override;
+
     // State queries
-    bool is_connected() const { return state_ == ConnectionState::Connected; }
+    bool is_connected() const override { return state_ == ConnectionState::Connected; }
     ConnectionState state() const { return state_; }
-    std::string peer_address() const;
-    
+    std::string peer_address() const override;
+
     // Blocking mode
-    void set_blocking(bool blocking);
-    bool is_blocking() const { return blocking_; }
+    void set_blocking(bool blocking) override;
+    bool is_blocking() const override { return blocking_; }
     
     // Send operations
-    void send(const Buffer& buffer);
-    void send(const U8* data, size_t size);
-    void send_u8(U8 value);
-    void send_u16(U16 value);
-    void send_u32(U32 value);
-    void send_s32(S32 value);
-    
+    void send(const Buffer& buffer) override;
+    void send(const U8* data, size_t size) override;
+    void send_u8(U8 value) override;
+    void send_u16(U16 value) override;
+    void send_u32(U32 value) override;
+    void send_s32(S32 value) override;
+
     // Receive operations
-    void receive(Buffer& buffer, size_t size);
-    void receive(U8* data, size_t size);
-    U8 receive_u8();
-    U16 receive_u16();
-    U32 receive_u32();
-    S32 receive_s32();
-    
+    void receive(Buffer& buffer, size_t size) override;
+    void receive(U8* data, size_t size) override;
+    U8 receive_u8() override;
+    U16 receive_u16() override;
+    U32 receive_u32() override;
+    S32 receive_s32() override;
+
     // Check if data is available (non-blocking check)
-    bool has_data_available(int timeout_ms = 0) const;
+    bool has_data_available(int timeout_ms = 0) const override;
     
 private:
     socket_t socket_fd_;
@@ -85,11 +86,14 @@ private:
     std::string peer_addr_;
 
     // Internal helper for accepted connections
-    Connection(socket_t fd, const std::string& peer_addr);
+    TCPTransport(socket_t fd, const std::string& peer_addr);
 
     void throw_if_not_connected() const;
     void set_socket_option(int level, int optname, int value);
 };
+
+// Backward compatibility typedef
+using Connection = TCPTransport;
 
 }
 

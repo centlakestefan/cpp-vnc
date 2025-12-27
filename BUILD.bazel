@@ -1,3 +1,5 @@
+package(default_visibility = ["//visibility:public"])
+
 cc_library(
     name = "rfb_buffer",
     srcs = ["rfb_buffer.cpp"],
@@ -118,10 +120,28 @@ cc_library(
 )
 
 cc_library(
+    name = "rfb_transport",
+    hdrs = ["rfb_transport.hpp"],
+    deps = [":rfb_buffer"],
+)
+
+cc_library(
     name = "rfb_connection",
     srcs = ["rfb_connection.cpp"],
     hdrs = ["rfb_connection.hpp"],
-    deps = [":rfb_buffer"],
+    deps = [
+        ":rfb_buffer",
+        ":rfb_transport",
+    ],
+)
+
+cc_library(
+    name = "rfb_transport_impl",
+    srcs = ["rfb_transport.cpp"],
+    deps = [
+        ":rfb_transport",
+        ":rfb_connection",
+    ],
 )
 
 cc_library(
@@ -129,7 +149,8 @@ cc_library(
     srcs = ["rfb_client.cpp"],
     hdrs = ["rfb_client.hpp"],
     deps = [
-        ":rfb_connection",
+        ":rfb_transport",
+        ":rfb_transport_impl",
         ":rfb_handshake",
         ":rfb_security",
         ":rfb_messages",
@@ -144,7 +165,8 @@ cc_library(
     hdrs = ["rfb_server.hpp"],
     deps = [
         ":rfb_buffer",
-        ":rfb_connection",
+        ":rfb_transport",
+        ":rfb_transport_impl",
         ":rfb_handshake",
         ":rfb_security",
         ":rfb_messages",
