@@ -184,3 +184,28 @@ cc_binary(
         "//conditions:default": [],
     }),
 )
+
+cc_binary(
+    name = "vnc-server",
+    srcs = ["server_example.cpp"],
+    deps = [
+        ":rfb_buffer",
+        ":rfb_pixel_format",
+        ":rfb_messages",
+        ":rfb_server_messages",
+        ":rfb_handshake",
+        ":rfb_security",
+        ":rfb_framebuffer",
+        ":rfb_connection",
+        ":rfb_server",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "advapi32.lib",  # For Windows Event Logging APIs
+            "crypt32.lib",   # For Windows Cryptography APIs
+            "user32.lib",    # For MessageBox and Window Station APIs
+            "ws2_32.lib",    # For Windows Sockets
+        ],
+        "//conditions:default": [],
+    }),
+)
