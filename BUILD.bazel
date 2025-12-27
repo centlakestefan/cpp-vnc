@@ -91,6 +91,13 @@ cc_library(
 )
 
 cc_library(
+    name = "rfb_framebuffer",
+    srcs = ["rfb_framebuffer.cpp"],
+    hdrs = ["rfb_framebuffer.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
+cc_library(
     name = "rfb_connection",
     srcs = ["rfb_connection.cpp"],
     hdrs = ["rfb_connection.hpp"],
@@ -141,6 +148,7 @@ cc_binary(
         ":rfb_encoding_trle",
         ":rfb_encoding_zrle",
         ":rfb_pseudo_encodings",
+        ":rfb_framebuffer",
         ":rfb_connection",
         ":rfb_client",
         ":rfb_server",
