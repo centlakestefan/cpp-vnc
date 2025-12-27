@@ -91,6 +91,23 @@ cc_library(
 )
 
 cc_library(
+    name = "rfb_encoding_manager",
+    srcs = ["rfb_encoding_manager.cpp"],
+    hdrs = ["rfb_encoding_manager.hpp"],
+    deps = [
+        ":rfb_pixel_format",
+        ":rfb_framebuffer",
+        ":rfb_encoding_raw",
+        ":rfb_encoding_copyrect",
+        ":rfb_encoding_rre",
+        ":rfb_encoding_hextile",
+        ":rfb_encoding_trle",
+        ":rfb_encoding_zrle",
+        ":rfb_pseudo_encodings",
+    ],
+)
+
+cc_library(
     name = "rfb_framebuffer",
     srcs = ["rfb_framebuffer.cpp"],
     hdrs = ["rfb_framebuffer.hpp"],
@@ -148,6 +165,7 @@ cc_binary(
         ":rfb_encoding_trle",
         ":rfb_encoding_zrle",
         ":rfb_pseudo_encodings",
+        ":rfb_encoding_manager",
         ":rfb_framebuffer",
         ":rfb_connection",
         ":rfb_client",
