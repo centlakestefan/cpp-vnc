@@ -32,6 +32,13 @@ cc_library(
     deps = [":rfb_pixel_format"],
 )
 
+cc_library(
+    name = "rfb_encoding_raw",
+    srcs = ["rfb_encoding_raw.cpp"],
+    hdrs = ["rfb_encoding_raw.hpp"],
+    deps = [":rfb_pixel_format"],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -41,5 +48,6 @@ cc_binary(
         ":rfb_server_messages",
         ":rfb_handshake",
         ":rfb_security",
+        ":rfb_encoding_raw",
     ],
 )
