@@ -7,6 +7,15 @@
 #include <memory>
 #include <stdexcept>
 
+#ifdef _WIN32
+    #include <winsock2.h>
+    typedef SOCKET socket_t;
+    #define INVALID_SOCKET_FD INVALID_SOCKET
+#else
+    typedef int socket_t;
+    #define INVALID_SOCKET_FD -1
+#endif
+
 namespace rfb {
 
 enum class ConnectionState {
@@ -70,14 +79,14 @@ public:
     bool has_data_available(int timeout_ms = 0) const;
     
 private:
-    int socket_fd_;
+    socket_t socket_fd_;
     ConnectionState state_;
     bool blocking_;
     std::string peer_addr_;
-    
+
     // Internal helper for accepted connections
-    Connection(int fd, const std::string& peer_addr);
-    
+    Connection(socket_t fd, const std::string& peer_addr);
+
     void throw_if_not_connected() const;
     void set_socket_option(int level, int optname, int value);
 };

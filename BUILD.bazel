@@ -28,7 +28,10 @@ cc_library(
     name = "rfb_security",
     srcs = ["rfb_security.cpp"],
     hdrs = ["rfb_security.hpp"],
-    deps = [":rfb_pixel_format"],
+    deps = [
+        ":rfb_pixel_format",
+        "@openssl//:crypto",
+    ],
 )
 
 cc_library(

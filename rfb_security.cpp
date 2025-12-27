@@ -1,5 +1,6 @@
 #include "rfb_security.hpp"
-#include <random>
+#include <openssl/des.h>
+#include <openssl/rand.h>
 #include <cstring>
 #include <stdexcept>
 
@@ -41,17 +42,13 @@ SecurityType SecurityVNCAuth::get_type() const {
 }
 
 std::vector<U8> SecurityVNCAuth::generate_challenge() {
-    // Generate random 16-byte challenge
+    // Generate cryptographically secure random 16-byte challenge using OpenSSL
     challenge_.resize(16);
-    
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> dis(0, 255);
-    
-    for (size_t i = 0; i < 16; ++i) {
-        challenge_[i] = static_cast<U8>(dis(gen));
+
+    if (RAND_bytes(challenge_.data(), static_cast<int>(challenge_.size())) != 1) {
+        throw std::runtime_error("Failed to generate secure random challenge");
     }
-    
+
     return challenge_;
 }
 
@@ -77,13 +74,9 @@ std::vector<U8> SecurityVNCAuth::process_challenge(const std::vector<U8>& challe
 }
 
 // DES encryption implementation
-// Note: This is a simplified implementation for VNC authentication
-// VNC uses DES in a specific way with bit reversals
+// Note: VNC uses DES in a specific way with bit reversals
 
 namespace {
-    // DES S-boxes and permutation tables would go here
-    // For a complete implementation, these tables are required
-    
     // Reverse bits in a byte (VNC specific requirement)
     U8 reverse_bits(U8 byte) {
         U8 result = 0;
@@ -92,15 +85,27 @@ namespace {
         }
         return result;
     }
-    
-    // Simple DES block cipher placeholder
-    // A real implementation would use proper DES algorithm
+
+    // DES block cipher using OpenSSL
     void des_encrypt_block(const U8* input, U8* output, const U8* key) {
-        // This is a placeholder - a real DES implementation would go here
-        // For now, just copy and XOR with key (NOT SECURE - placeholder only)
-        for (int i = 0; i < 8; ++i) {
-            output[i] = input[i] ^ key[i];
-        }
+        DES_cblock des_key;
+        DES_key_schedule schedule;
+
+        // Copy key to DES_cblock (8 bytes)
+        std::memcpy(des_key, key, 8);
+
+        // Set up the key schedule (unchecked version since VNC uses bit-reversed keys)
+        DES_set_key_unchecked(&des_key, &schedule);
+
+        // Prepare input and output blocks
+        DES_cblock input_block, output_block;
+        std::memcpy(input_block, input, 8);
+
+        // Encrypt the 8-byte block using ECB mode
+        DES_ecb_encrypt(&input_block, &output_block, &schedule, DES_ENCRYPT);
+
+        // Copy result to output
+        std::memcpy(output, output_block, 8);
     }
 }
 
