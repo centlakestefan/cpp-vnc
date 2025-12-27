@@ -1,0 +1,10 @@
+--- BUILD.bazel
++++ BUILD.bazel
+@@ -210,7 +210,6 @@
+ ]
+
+ COMMON_OPENSSL_WINDOWS_DEFINES = [
+-    "_WINSOCKAPI_",
+     "OPENSSL_SYS_WINCE",
+     "WIN32_LEAN_AND_MEAN",
+ ]
