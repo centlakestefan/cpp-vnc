@@ -110,6 +110,20 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "rfb_server",
+    srcs = ["rfb_server.cpp"],
+    hdrs = ["rfb_server.hpp"],
+    deps = [
+        ":rfb_buffer",
+        ":rfb_connection",
+        ":rfb_handshake",
+        ":rfb_security",
+        ":rfb_messages",
+        ":rfb_server_messages",
+    ],
+)
+
 cc_binary(
     name = "cpp-vnc",
     srcs = ["main.cpp"],
@@ -129,5 +143,6 @@ cc_binary(
         ":rfb_pseudo_encodings",
         ":rfb_connection",
         ":rfb_client",
+        ":rfb_server",
     ],
 )
