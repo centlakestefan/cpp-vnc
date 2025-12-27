@@ -12,6 +12,10 @@
 #include <functional>
 #include <vector>
 
+// Forward declare z_stream from zlib
+struct z_stream_s;
+typedef struct z_stream_s z_stream;
+
 namespace rfb {
 
 // Event callbacks for client
@@ -82,19 +86,29 @@ private:
     ClientCallbacks callbacks_;
     ServerInit server_init_;
     bool connected_;
-    
+
+    // ZRLE decompression stream (persistent across rectangles)
+    // Using unique_ptr to hide zlib implementation details
+    std::unique_ptr<z_stream> zrle_stream_;
+    bool zrle_stream_initialized_;
+
     // Handshake process
     void perform_handshake(const std::string& password);
     void protocol_version_handshake();
     void security_handshake(const std::string& password);
     void initialization_handshake();
-    
+
     // Message parsing
     void parse_framebuffer_update();
     void parse_set_color_map_entries();
     void parse_bell();
     void parse_server_cut_text();
-    
+
+    // ZRLE stream management
+    void init_zrle_stream();
+    void reset_zrle_stream();
+    std::vector<U8> decompress_zrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size);
+
     // Helper to read exact number of bytes
     std::vector<U8> read_bytes(size_t count);
 };

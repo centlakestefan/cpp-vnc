@@ -211,6 +211,11 @@ std::unique_ptr<Connection> Connection::accept() {
 
 void Connection::close() {
     if (socket_fd_ != INVALID_SOCKET_FD) {
+        // Graceful shutdown: signal we're done sending/receiving
+        // This allows the other side to finish processing and close cleanly
+        shutdown(socket_fd_, SHUT_RDWR);
+
+        // Close the socket
         closesocket(socket_fd_);
         socket_fd_ = INVALID_SOCKET_FD;
     }

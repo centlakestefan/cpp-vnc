@@ -16,8 +16,9 @@ struct Rectangle {
     U16 width;
     U16 height;
     S32 encoding_type;
-    std::vector<U8> pixel_data;
-    
+    std::vector<U8> pixel_data;        // Raw encoded data from stream
+    std::vector<U32> decoded_pixels;   // Decoded pixels (RGBA format) after decoding
+
     static constexpr size_t HEADER_SIZE = 12; // 2+2+2+2+4 bytes
 };
 

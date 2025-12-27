@@ -134,6 +134,7 @@ cc_library(
         ":rfb_security",
         ":rfb_messages",
         ":rfb_server_messages",
+        "@zlib",
     ],
 )
 

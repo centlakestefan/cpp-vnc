@@ -1,14 +1,24 @@
 #include "rfb_client.hpp"
 #include <stdexcept>
 #include <cstring>
-
-// TODO: When implementing encoding support in parse_framebuffer_update(), include these headers:
-// #include "rfb_encoding_rre.hpp"      // For decode_rre()
-// #include "rfb_encoding_hextile.hpp"  // For decode_hextile()
-// #include "rfb_encoding_trle.hpp"     // For decode_trle()
-// #include "rfb_encoding_zrle.hpp"     // For decode_zrle()
+#include <zlib.h>
 
 namespace rfb {
+
+// Rectangle from rfb_server_messages.hpp (used in framebuffer updates)
+// vs Rectangle from rfb_framebuffer.hpp (used by encoding manager)
+// Both are in rfb:: namespace, so we get the one from rfb_server_messages.hpp via rfb_client.hpp
+
+// Forward declare and get encoding manager instance via its static method
+class EncodingManager {
+public:
+    static EncodingManager& instance();
+    bool is_supported(EncodingType type) const;
+    bool is_pseudo_encoding(EncodingType type) const;
+    std::vector<U32> decode(const std::vector<U8>& data, U16 width, U16 height,
+                           const PixelFormat& format, EncodingType type);
+};
+
 
 namespace {
     // Helper functions for byte order conversion (from big-endian/network byte order)
@@ -29,11 +39,15 @@ namespace {
     }
 }
 
-Client::Client() : connected_(false) {
+Client::Client() : connected_(false), zrle_stream_(nullptr), zrle_stream_initialized_(false) {
 }
 
 Client::~Client() {
     disconnect();
+    if (zrle_stream_initialized_ && zrle_stream_) {
+        inflateEnd(zrle_stream_.get());
+        zrle_stream_initialized_ = false;
+    }
 }
 
 void Client::connect(const std::string& host, U16 display_number, const std::string& password) {
@@ -68,7 +82,10 @@ void Client::disconnect() {
     if (connected_) {
         connection_.close();
         connected_ = false;
-        
+
+        // Reset ZRLE stream on disconnect
+        reset_zrle_stream();
+
         if (callbacks_.on_disconnected) {
             callbacks_.on_disconnected();
         }
@@ -77,6 +94,82 @@ void Client::disconnect() {
 
 bool Client::is_connected() const {
     return connected_ && connection_.is_connected();
+}
+
+void Client::init_zrle_stream() {
+    if (!zrle_stream_initialized_) {
+        zrle_stream_ = std::make_unique<z_stream>();
+        std::memset(zrle_stream_.get(), 0, sizeof(z_stream));
+        zrle_stream_->zalloc = Z_NULL;
+        zrle_stream_->zfree = Z_NULL;
+        zrle_stream_->opaque = Z_NULL;
+
+        int ret = inflateInit(zrle_stream_.get());
+        if (ret != Z_OK) {
+            throw std::runtime_error("Failed to initialize ZRLE decompression stream");
+        }
+        zrle_stream_initialized_ = true;
+    }
+}
+
+void Client::reset_zrle_stream() {
+    if (zrle_stream_initialized_ && zrle_stream_) {
+        inflateEnd(zrle_stream_.get());
+        zrle_stream_initialized_ = false;
+        zrle_stream_.reset();
+    }
+}
+
+std::vector<U8> Client::decompress_zrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size) {
+    // Initialize stream on first use
+    if (!zrle_stream_initialized_) {
+        init_zrle_stream();
+    }
+
+    // Prepare output buffer
+    std::vector<U8> uncompressed;
+    uncompressed.reserve(estimated_size);
+
+    // Set up input
+    zrle_stream_->avail_in = compressed_length;
+    zrle_stream_->next_in = const_cast<U8*>(compressed_data);
+
+    // Decompress in chunks
+    const size_t chunk_size = 32768;  // 32KB chunks
+    U8 chunk[chunk_size];
+
+    int ret;
+    do {
+        zrle_stream_->avail_out = chunk_size;
+        zrle_stream_->next_out = chunk;
+
+        ret = inflate(zrle_stream_.get(), Z_SYNC_FLUSH);
+
+        if (ret != Z_OK && ret != Z_STREAM_END) {
+            std::string error_msg = "ZRLE decompression failed: ";
+            switch (ret) {
+                case Z_MEM_ERROR:
+                    error_msg += "out of memory";
+                    break;
+                case Z_DATA_ERROR:
+                    error_msg += "corrupted or invalid compressed data";
+                    break;
+                case Z_STREAM_ERROR:
+                    error_msg += "invalid stream state";
+                    break;
+                default:
+                    error_msg += "unknown error code " + std::to_string(ret);
+                    break;
+            }
+            throw std::runtime_error(error_msg);
+        }
+
+        size_t have = chunk_size - zrle_stream_->avail_out;
+        uncompressed.insert(uncompressed.end(), chunk, chunk + have);
+
+    } while (ret != Z_STREAM_END && zrle_stream_->avail_out == 0);
+
+    return uncompressed;
 }
 
 void Client::set_callbacks(const ClientCallbacks& callbacks) {
@@ -422,8 +515,8 @@ void Client::parse_framebuffer_update() {
                     // Process tiles in left-to-right, top-to-bottom order
                     for (U16 tile_y = 0; tile_y < rect.height; tile_y += 16) {
                         for (U16 tile_x = 0; tile_x < rect.width; tile_x += 16) {
-                            U16 tile_width = std::min<U16>(16, rect.width - tile_x);
-                            U16 tile_height = std::min<U16>(16, rect.height - tile_y);
+                            U16 tile_width = (16 < rect.width - tile_x) ? 16 : (rect.width - tile_x);
+                            U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
                             U8 subencoding = connection_.receive_u8();
@@ -484,8 +577,8 @@ void Client::parse_framebuffer_update() {
                     // Process tiles in left-to-right, top-to-bottom order
                     for (U16 tile_y = 0; tile_y < rect.height; tile_y += 16) {
                         for (U16 tile_x = 0; tile_x < rect.width; tile_x += 16) {
-                            U16 tile_width = std::min<U16>(16, rect.width - tile_x);
-                            U16 tile_height = std::min<U16>(16, rect.height - tile_y);
+                            U16 tile_width = (16 < rect.width - tile_x) ? 16 : (rect.width - tile_x);
+                            U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
                             U8 subencoding = connection_.receive_u8();
@@ -551,21 +644,21 @@ void Client::parse_framebuffer_update() {
                 break;
                 
             case EncodingType::ZRLE:
-                // ZRLE encoding: read length field, then compressed data
+                // ZRLE encoding: read length field, then decompress using persistent stream
                 {
                     // Read length (4 bytes, big-endian)
                     std::vector<U8> length_data = read_bytes(4);
-                    U32 length = (static_cast<U32>(length_data[0]) << 24) |
-                                (static_cast<U32>(length_data[1]) << 16) |
-                                (static_cast<U32>(length_data[2]) << 8) |
-                                static_cast<U32>(length_data[3]);
-                    
+                    U32 compressed_length = (static_cast<U32>(length_data[0]) << 24) |
+                                           (static_cast<U32>(length_data[1]) << 16) |
+                                           (static_cast<U32>(length_data[2]) << 8) |
+                                           static_cast<U32>(length_data[3]);
+
                     // Read compressed data
-                    std::vector<U8> compressed_data = read_bytes(length);
-                    
-                    // Combine into pixel_data (length + compressed data)
-                    rect.pixel_data = length_data;
-                    rect.pixel_data.insert(rect.pixel_data.end(), compressed_data.begin(), compressed_data.end());
+                    std::vector<U8> compressed_data = read_bytes(compressed_length);
+
+                    // Decompress using persistent stream and store uncompressed tile data
+                    size_t estimated_size = static_cast<size_t>(rect.width) * rect.height * 8 + 10000;
+                    rect.pixel_data = decompress_zrle(compressed_data.data(), compressed_length, estimated_size);
                 }
                 break;
 
@@ -573,69 +666,24 @@ void Client::parse_framebuffer_update() {
                 // Cursor pseudo-encoding: pixel data + bitmask
                 // Pixel data: width * height * bytes_per_pixel
                 // Bitmask: floor((width + 7) / 8) * height
-                pixel_data_size = rect.width * rect.height * bytes_per_pixel +
+                {
+                    U8 bytes_per_pixel = server_init_.pixel_format.bits_per_pixel / 8;
+
+                    size_t pixel_data_size  = rect.width * rect.height * bytes_per_pixel +
                                  ((rect.width + 7) / 8) * rect.height;
+                    rect.pixel_data = read_bytes(pixel_data_size);
+                }
                 break;
 
             case EncodingType::DesktopSizePseudo:
                 // DesktopSize has no data
-                pixel_data_size = 0;
+                rect.pixel_data.clear();
                 break;
 
-            // TODO: Integrate RRE (Rise-and-Run-length Encoding) decoder
-            // RFC 6143 Section 7.6.4: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.4
-            // Decoder already exists: decode_rre() in rfb_encoding_rre.hpp
-            // Implementation steps:
-            //   1. Read U32 num_subrects (4 bytes)
-            //   2. Read background pixel (bytes_per_pixel bytes)
-            //   3. For each subrect: read pixel + x + y + width + height (bytes_per_pixel + 8 bytes)
-            //   4. Calculate total size and read that many bytes
-            //   5. Call decode_rre(rect.pixel_data, rect.width, rect.height, server_init_.pixel_format)
-            // case EncodingType::RRE:
-            //     pixel_data_size = calculate_rre_size(...);  // Need to peek at stream
-            //     break;
-
-            // TODO: Integrate Hextile encoding decoder
-            // RFC 6143 Section 7.7.4: https://datatracker.ietf.org/doc/html/rfc6143#section-7.7.4
-            // Decoder already exists: decode_hextile() in rfb_encoding_hextile.hpp
-            // Implementation steps:
-            //   1. Process tiles (16x16 or smaller at edges) left-to-right, top-to-bottom
-            //   2. For each tile: read flags byte, then read variable data based on flags
-            //   3. Hextile is complex - data size depends on flags, must parse sequentially
-            //   4. Consider using a helper function to parse incrementally
-            // case EncodingType::Hextile:
-            //     pixel_data_size = parse_hextile_size(...);  // Must parse to know size
-            //     break;
-
-            // TODO: Integrate TRLE (Tight Run-Length Encoding) decoder
-            // RFC 6143 Section 7.6.6: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.6
-            // Decoder already exists: decode_trle() in rfb_encoding_trle.hpp
-            // Implementation steps:
-            //   1. Process tiles (16x16 or smaller at edges) left-to-right, top-to-bottom
-            //   2. For each tile: read type byte, optionally palette, then RLE/packed data
-            //   3. Data size is variable, must parse incrementally
-            // case EncodingType::TRLE:
-            //     pixel_data_size = parse_trle_size(...);  // Must parse to know size
-            //     break;
-
-            // TODO: Integrate ZRLE (Zlib Run-Length Encoding) decoder
-            // RFC 6143 Section 7.6.5: https://datatracker.ietf.org/doc/html/rfc6143#section-7.6.5
-            // Decoder already exists: decode_zrle() in rfb_encoding_zrle.hpp
-            // Implementation steps:
-            //   1. Read U32 compressed_length (4 bytes)
-            //   2. Read compressed_length bytes of zlib-compressed data
-            //   3. Call decode_zrle() which will decompress and decode
-            //   4. This is simpler than Hextile/TRLE because size is explicitly given
-            // case EncodingType::ZRLE:
-            //     {
-            //         std::vector<U8> len_bytes = read_bytes(4);
-            //         U32 compressed_length = from_network_u32(*reinterpret_cast<U32*>(len_bytes.data()));
-            //         pixel_data_size = 4 + compressed_length;
-            //     }
-            //     break;
+            // Note: RRE, Hextile, TRLE, ZRLE are fully implemented!
+            // The data reading is handled above, and decoding is done by EncodingManager below.
 
             default:
-<<<<<<< HEAD
                 // Unknown encoding - this will cause protocol desynchronization!
                 // CRITICAL: If server sends an encoding we don't support, we cannot
                 // determine how many bytes to read, causing all future messages to fail.
@@ -643,19 +691,39 @@ void Client::parse_framebuffer_update() {
                 if (callbacks_.on_error) {
                     callbacks_.on_error("Unsupported encoding type: " + std::to_string(rect.encoding_type));
                 }
-                pixel_data_size = 0;
                 break;
         }
 
-        if (pixel_data_size > 0) {
-            rect.pixel_data = read_bytes(pixel_data_size);
+        // Decode pixel data using EncodingManager
+        // Pseudo-encodings (negative encoding types) and CopyRect don't produce pixels
+        if (rect.encoding_type >= 0 && !rect.pixel_data.empty()) {
+            EncodingType enc_type = static_cast<EncodingType>(rect.encoding_type);
+
+            // Skip encodings that don't produce decoded pixels
+            if (enc_type != EncodingType::CopyRect) {
+                try {
+                    EncodingManager& manager = EncodingManager::instance();
+                    if (manager.is_supported(enc_type) && !manager.is_pseudo_encoding(enc_type)) {
+                        rect.decoded_pixels = manager.decode(rect.pixel_data, rect.width, rect.height,
+                                                            server_init_.pixel_format, enc_type);
+
+                        // Check if decoding actually produced pixels (some decoders return empty on error)
+                        if (rect.decoded_pixels.empty() && callbacks_.on_error) {
+                            callbacks_.on_error(std::string("Encoding ") + std::to_string(rect.encoding_type) +
+                                              " decoder returned empty pixels (size=" +
+                                              std::to_string(rect.width) + "x" + std::to_string(rect.height) +
+                                              ", data=" + std::to_string(rect.pixel_data.size()) + " bytes)");
+                        }
+                    }
+                } catch (const std::exception& e) {
+                    if (callbacks_.on_error) {
+                        callbacks_.on_error(std::string("Failed to decode encoding ") +
+                                          std::to_string(rect.encoding_type) + ": " + e.what());
+                    }
+                }
+            }
         }
-=======
-                // Unknown or pseudo-encoding - no pixel data to read
-                break;
-        }
->>>>>>> 06fb80f1254cce35c4696337e9ee595068d40e66
-        
+
         msg.rectangles.push_back(rect);
     }
     

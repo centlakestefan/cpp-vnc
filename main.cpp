@@ -4,11 +4,25 @@
 #include <thread>
 #include <chrono>
 #include <vector>
+#include <algorithm>
 #include "rfb_client.hpp"
 #include "rfb_types.hpp"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
+
+// Forward declaration to avoid Rectangle name conflict between
+// rfb_framebuffer.hpp and rfb_server_messages.hpp
+namespace rfb {
+    class EncodingManager {
+    public:
+        static EncodingManager& instance();
+        bool is_supported(EncodingType type) const;
+        const char* get_encoding_name(EncodingType type) const;
+        std::vector<EncodingType> get_supported_encodings() const;
+        std::vector<EncodingType> get_supported_pseudo_encodings() const;
+    };
+}
 
 // Simple VNC client example demonstrating the library usage
 
@@ -22,30 +36,47 @@ void print_pixel_format(const rfb::PixelFormat& pf) {
     std::cout << "  Blue max: " << pf.blue_max << ", shift: " << static_cast<int>(pf.blue_shift) << "\n";
 }
 
-// Parse encoding names and build encoding list
+// Helper to convert encoding name to lowercase
+std::string to_lower(const std::string& str) {
+    std::string result = str;
+    std::transform(result.begin(), result.end(), result.begin(), ::tolower);
+    return result;
+}
+
+// Parse encoding names and build encoding list using EncodingManager
 std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
+    rfb::EncodingManager& manager = rfb::EncodingManager::instance();
     std::vector<rfb::S32> encodings;
 
     // Handle special keywords
     if (encodings_str.empty() || encodings_str == "default") {
-        // Default: safe encodings only
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CopyRect));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Raw));
+        // Default: safe encodings only (in priority order)
+        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CopyRect));    // Efficient for repeated content
+        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Raw));         // Fallback, always works
         encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CursorPseudo));
         encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::DesktopSizePseudo));
         return encodings;
     }
 
     if (encodings_str == "all") {
-        // All encodings (for testing)
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::ZRLE));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::TRLE));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Hextile));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::RRE));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CopyRect));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Raw));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CursorPseudo));
-        encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::DesktopSizePseudo));
+        // All supported encodings in priority order (most efficient first)
+        // Only add encodings that are actually supported by EncodingManager
+        rfb::EncodingType priority_order[] = {
+            rfb::EncodingType::ZRLE,        // Most efficient, best compression
+            rfb::EncodingType::TRLE,        // Good compression
+            rfb::EncodingType::Hextile,     // Tile-based, decent performance
+            rfb::EncodingType::RRE,         // Simple compression
+            rfb::EncodingType::CopyRect,    // For repeated content
+            rfb::EncodingType::Raw,         // Fallback, always supported
+            rfb::EncodingType::CursorPseudo,
+            rfb::EncodingType::DesktopSizePseudo
+        };
+
+        for (auto type : priority_order) {
+            if (manager.is_supported(type)) {
+                encodings.push_back(static_cast<rfb::S32>(type));
+            }
+        }
         return encodings;
     }
 
@@ -62,25 +93,38 @@ std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
             token = token.substr(start, end - start + 1);
         }
 
-        // Map encoding name to type
-        if (token == "zrle") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::ZRLE));
-        } else if (token == "trle") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::TRLE));
-        } else if (token == "hextile") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Hextile));
-        } else if (token == "rre") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::RRE));
-        } else if (token == "copyrect") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CopyRect));
-        } else if (token == "raw") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::Raw));
-        } else if (token == "cursor") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::CursorPseudo));
-        } else if (token == "desktop") {
-            encodings.push_back(static_cast<rfb::S32>(rfb::EncodingType::DesktopSizePseudo));
-        } else if (!token.empty()) {
-            std::cerr << "WARNING: Unknown encoding '" << token << "', ignoring\n";
+        if (!token.empty()) {
+            // Try to match against supported encodings
+            bool found = false;
+            std::string token_lower = to_lower(token);
+
+            // Check regular encodings
+            auto supported = manager.get_supported_encodings();
+            for (auto type : supported) {
+                std::string name_lower = to_lower(manager.get_encoding_name(type));
+                if (name_lower == token_lower) {
+                    encodings.push_back(static_cast<rfb::S32>(type));
+                    found = true;
+                    break;
+                }
+            }
+
+            // Check pseudo-encodings
+            if (!found) {
+                auto pseudo = manager.get_supported_pseudo_encodings();
+                for (auto type : pseudo) {
+                    std::string name_lower = to_lower(manager.get_encoding_name(type));
+                    if (name_lower == token_lower) {
+                        encodings.push_back(static_cast<rfb::S32>(type));
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found) {
+                std::cerr << "WARNING: Unknown or unsupported encoding '" << token << "', ignoring\n";
+            }
         }
 
         if (pos == std::string::npos) break;
@@ -90,77 +134,125 @@ std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
     return encodings;
 }
 
-// Get human-readable encoding names
+// Get human-readable encoding names using EncodingManager
 std::string get_encoding_names(const std::vector<rfb::S32>& encodings) {
+    rfb::EncodingManager& manager = rfb::EncodingManager::instance();
     std::string result;
+
     for (size_t i = 0; i < encodings.size(); ++i) {
         if (i > 0) result += ", ";
 
-        switch (static_cast<rfb::EncodingType>(encodings[i])) {
-            case rfb::EncodingType::Raw: result += "Raw"; break;
-            case rfb::EncodingType::CopyRect: result += "CopyRect"; break;
-            case rfb::EncodingType::RRE: result += "RRE"; break;
-            case rfb::EncodingType::Hextile: result += "Hextile"; break;
-            case rfb::EncodingType::TRLE: result += "TRLE"; break;
-            case rfb::EncodingType::ZRLE: result += "ZRLE"; break;
-            case rfb::EncodingType::CursorPseudo: result += "Cursor"; break;
-            case rfb::EncodingType::DesktopSizePseudo: result += "DesktopSize"; break;
-            default: result += "Unknown(" + std::to_string(encodings[i]) + ")"; break;
+        rfb::EncodingType type = static_cast<rfb::EncodingType>(encodings[i]);
+        if (manager.is_supported(type)) {
+            result += manager.get_encoding_name(type);
+        } else {
+            result += "Unknown(" + std::to_string(encodings[i]) + ")";
         }
     }
     return result;
 }
 
-// Save framebuffer to PNG file
-void save_framebuffer_as_png(const std::string& filename,
-                              rfb::U16 width, rfb::U16 height,
-                              const std::vector<rfb::U8>& pixel_data,
-                              const rfb::PixelFormat& pf) {
-    // Convert pixel data to RGB format for PNG
-    // Assuming 32-bit BGRA format (typical for VNC)
-    std::vector<rfb::U8> rgb_data(width * height * 3);
+// Virtual framebuffer for accumulating VNC updates
+//
+// This class demonstrates the proper architecture for a VNC client:
+// 1. Maintains a complete pixel buffer (width x height) of the remote screen
+// 2. Applies each rectangle update to the buffer (handles all encodings)
+// 3. Handles CopyRect by copying from source to destination within the buffer
+// 4. Can save the complete screen state as PNG at any time
+//
+// In a real application, you would:
+// - Call apply_rectangle() for each received rectangle update
+// - Use the pixels_ buffer to blit/render to your display surface
+// - Handle CopyRect efficiently (already implemented)
+// - Support incremental updates (partial screen changes)
+//
+class VirtualFramebuffer {
+private:
+    rfb::U16 width_;
+    rfb::U16 height_;
+    std::vector<rfb::U32> pixels_;  // Format: 0xAARRGGBB
 
-    size_t bytes_per_pixel = pf.bits_per_pixel / 8;
+public:
+    VirtualFramebuffer(rfb::U16 width, rfb::U16 height)
+        : width_(width), height_(height), pixels_(width * height, 0xFF000000) {
+        // Initialize to black (0xFF000000 = opaque black)
+    }
 
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            size_t src_offset = (y * width + x) * bytes_per_pixel;
-            size_t dst_offset = (y * width + x) * 3;
+    // Apply a rectangle update to the framebuffer
+    void apply_rectangle(const rfb::Rectangle& rect) {
+        if (rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+            // CopyRect: copy from source coordinates to destination
+            if (rect.pixel_data.size() >= 4) {
+                rfb::U16 src_x = (rect.pixel_data[0] << 8) | rect.pixel_data[1];
+                rfb::U16 src_y = (rect.pixel_data[2] << 8) | rect.pixel_data[3];
 
-            // Extract RGB values based on pixel format shifts
-            // The data is in network format with shifts telling us where each color is
-            rfb::U32 pixel_value;
-            if (bytes_per_pixel == 4) {
-                pixel_value = *reinterpret_cast<const rfb::U32*>(&pixel_data[src_offset]);
-            } else if (bytes_per_pixel == 2) {
-                pixel_value = *reinterpret_cast<const rfb::U16*>(&pixel_data[src_offset]);
-            } else {
-                pixel_value = pixel_data[src_offset];
+                // Copy pixels from (src_x, src_y) to (rect.x_position, rect.y_position)
+                for (rfb::U16 y = 0; y < rect.height; ++y) {
+                    for (rfb::U16 x = 0; x < rect.width; ++x) {
+                        rfb::U16 src_px = src_x + x;
+                        rfb::U16 src_py = src_y + y;
+                        rfb::U16 dst_px = rect.x_position + x;
+                        rfb::U16 dst_py = rect.y_position + y;
+
+                        // Bounds check
+                        if (src_px < width_ && src_py < height_ &&
+                            dst_px < width_ && dst_py < height_) {
+                            size_t src_offset = src_py * width_ + src_px;
+                            size_t dst_offset = dst_py * width_ + dst_px;
+                            pixels_[dst_offset] = pixels_[src_offset];
+                        }
+                    }
+                }
             }
+        } else if (!rect.decoded_pixels.empty()) {
+            // Normal encoding: write decoded pixels to framebuffer
+            for (rfb::U16 y = 0; y < rect.height; ++y) {
+                for (rfb::U16 x = 0; x < rect.width; ++x) {
+                    rfb::U16 fb_x = rect.x_position + x;
+                    rfb::U16 fb_y = rect.y_position + y;
 
-            // Extract color components using shifts
-            rfb::U8 red = (pixel_value >> pf.red_shift) & pf.red_max;
-            rfb::U8 green = (pixel_value >> pf.green_shift) & pf.green_max;
-            rfb::U8 blue = (pixel_value >> pf.blue_shift) & pf.blue_max;
-
-            // Scale to 8-bit if necessary
-            if (pf.red_max != 255) red = (red * 255) / pf.red_max;
-            if (pf.green_max != 255) green = (green * 255) / pf.green_max;
-            if (pf.blue_max != 255) blue = (blue * 255) / pf.blue_max;
-
-            rgb_data[dst_offset + 0] = red;
-            rgb_data[dst_offset + 1] = green;
-            rgb_data[dst_offset + 2] = blue;
+                    // Bounds check
+                    if (fb_x < width_ && fb_y < height_) {
+                        size_t src_offset = y * rect.width + x;
+                        size_t dst_offset = fb_y * width_ + fb_x;
+                        pixels_[dst_offset] = rect.decoded_pixels[src_offset];
+                    }
+                }
+            }
         }
     }
 
-    // Write PNG file
-    if (stbi_write_png(filename.c_str(), width, height, 3, rgb_data.data(), width * 3)) {
-        std::cout << "Saved framebuffer to " << filename << " (" << width << "x" << height << ")\n";
-    } else {
-        std::cerr << "Failed to save PNG file: " << filename << "\n";
+    // Save framebuffer to PNG file
+    void save_as_png(const std::string& filename) const {
+        std::vector<rfb::U8> rgb_data(width_ * height_ * 3);
+
+        for (int y = 0; y < height_; ++y) {
+            for (int x = 0; x < width_; ++x) {
+                size_t src_offset = y * width_ + x;
+                size_t dst_offset = (y * width_ + x) * 3;
+
+                // Extract RGB from U32 pixel (format: 0xAARRGGBB)
+                rfb::U32 pixel = pixels_[src_offset];
+                rfb::U8 red = (pixel >> 16) & 0xFF;
+                rfb::U8 green = (pixel >> 8) & 0xFF;
+                rfb::U8 blue = pixel & 0xFF;
+
+                rgb_data[dst_offset + 0] = red;
+                rgb_data[dst_offset + 1] = green;
+                rgb_data[dst_offset + 2] = blue;
+            }
+        }
+
+        if (stbi_write_png(filename.c_str(), width_, height_, 3, rgb_data.data(), width_ * 3)) {
+            std::cout << "Saved framebuffer to " << filename << " (" << width_ << "x" << height_ << ")\n";
+        } else {
+            std::cerr << "Failed to save PNG file: " << filename << "\n";
+        }
     }
-}
+
+    rfb::U16 width() const { return width_; }
+    rfb::U16 height() const { return height_; }
+};
 
 int main(int argc, char* argv[]) {
     // Parse command line arguments
@@ -180,15 +272,15 @@ int main(int argc, char* argv[]) {
         std::cout << "  password    - VNC password (default: empty, for no authentication)\n";
         std::cout << "  --encodings - Comma-separated list of encodings to advertise\n\n";
         std::cout << "Available encodings:\n";
-        std::cout << "  zrle     - ZRLE encoding (most efficient, TODO: not yet implemented)\n";
-        std::cout << "  trle     - TRLE encoding (TODO: not yet implemented)\n";
-        std::cout << "  hextile  - Hextile encoding (TODO: not yet implemented)\n";
-        std::cout << "  rre      - RRE encoding (TODO: not yet implemented)\n";
-        std::cout << "  copyrect - CopyRect encoding (implemented)\n";
-        std::cout << "  raw      - Raw encoding (implemented)\n";
-        std::cout << "  cursor   - Cursor pseudo-encoding (implemented)\n";
-        std::cout << "  desktop  - DesktopSize pseudo-encoding (implemented)\n";
-        std::cout << "  all      - All encodings (for testing)\n";
+        std::cout << "  zrle     - ZRLE encoding (most efficient, compressed)\n";
+        std::cout << "  trle     - TRLE encoding (good compression)\n";
+        std::cout << "  hextile  - Hextile encoding (tile-based)\n";
+        std::cout << "  rre      - RRE encoding (simple compression)\n";
+        std::cout << "  copyrect - CopyRect encoding (for repeated content)\n";
+        std::cout << "  raw      - Raw encoding (uncompressed, always supported)\n";
+        std::cout << "  cursor   - Cursor pseudo-encoding\n";
+        std::cout << "  desktop  - DesktopSize pseudo-encoding\n";
+        std::cout << "  all      - All encodings\n";
         std::cout << "  default  - Safe encodings only (copyrect,raw,cursor,desktop)\n\n";
         std::cout << "Examples:\n";
         std::cout << "  " << argv[0] << " 192.168.1.100 1 mypassword\n";
@@ -220,55 +312,60 @@ int main(int argc, char* argv[]) {
     
     // Create client
     rfb::Client client;
-    
+
+    // Virtual framebuffer will be created after connection
+    std::unique_ptr<VirtualFramebuffer> framebuffer;
+
     // Setup callbacks
     rfb::ClientCallbacks callbacks;
-    
-    callbacks.on_connected = [](const rfb::ServerInit& server_info) {
+
+    callbacks.on_connected = [&framebuffer](const rfb::ServerInit& server_info) {
         std::cout << "\n=== Connected to server ===\n";
         std::cout << "Server name: " << server_info.name << "\n";
-        std::cout << "Framebuffer size: " << server_info.framebuffer_width 
+        std::cout << "Framebuffer size: " << server_info.framebuffer_width
                   << "x" << server_info.framebuffer_height << "\n";
         std::cout << "Pixel format:\n";
         print_pixel_format(server_info.pixel_format);
+
+        // Create virtual framebuffer to accumulate updates
+        framebuffer = std::make_unique<VirtualFramebuffer>(
+            server_info.framebuffer_width,
+            server_info.framebuffer_height
+        );
+        std::cout << "\nInitialized virtual framebuffer ("
+                  << server_info.framebuffer_width << "x"
+                  << server_info.framebuffer_height << " pixels)\n";
     };
-    
+
     bool got_pixels = false;
     int screenshot_count = 0;
-    bool save_next_screenshot = false;
-    std::vector<rfb::U8> latest_framebuffer;
-    rfb::U16 latest_fb_width = 0;
-    rfb::U16 latest_fb_height = 0;
 
     callbacks.on_framebuffer_update = [&](const rfb::FramebufferUpdateMsg& update) {
         std::cout << "\n--- Framebuffer Update ---\n";
         std::cout << "Rectangles: " << update.rectangles.size() << "\n";
+
         for (size_t i = 0; i < update.rectangles.size(); ++i) {
             const auto& rect = update.rectangles[i];
             std::cout << "  Rectangle " << i << ": "
                       << "pos=(" << rect.x_position << "," << rect.y_position << ") "
                       << "size=" << rect.width << "x" << rect.height << " "
-                      << "encoding=" << rect.encoding_type << " "
-                      << "data=" << rect.pixel_data.size() << " bytes\n";
+                      << "encoding=" << rect.encoding_type;
 
-            // Check if we got actual pixel data (not a pseudo-encoding)
-            if (rect.pixel_data.size() > 0 && rect.encoding_type >= 0) {
-                got_pixels = true;
+            if (rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+                std::cout << " (CopyRect)";
+            } else if (!rect.decoded_pixels.empty()) {
+                std::cout << " decoded=" << rect.decoded_pixels.size() << " pixels";
+            }
+            std::cout << "\n";
 
-                // Store full-screen Raw encoded rectangles for later saving
-                if (rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::Raw) &&
-                    rect.width > 100 && rect.height > 100) {
-                    latest_framebuffer = rect.pixel_data;
-                    latest_fb_width = rect.width;
-                    latest_fb_height = rect.height;
+            // Apply rectangle to virtual framebuffer
+            if (framebuffer) {
+                framebuffer->apply_rectangle(rect);
 
-                    // Only save immediately on the first screenshot
-                    if (screenshot_count == 0) {
-                        std::string filename = "screenshot_" + std::to_string(screenshot_count++) + ".png";
-                        const auto& server_info = client.server_info();
-                        save_framebuffer_as_png(filename, rect.width, rect.height,
-                                              rect.pixel_data, server_info.pixel_format);
-                    }
+                // Track if we've received actual pixel data
+                if (!rect.decoded_pixels.empty() ||
+                    rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+                    got_pixels = true;
                 }
             }
         }
@@ -306,9 +403,7 @@ int main(int argc, char* argv[]) {
         
         // Set preferred encodings
         // Parse from command line or use defaults
-        // TODO: Compressed encodings (ZRLE, TRLE, Hextile, RRE) are not yet fully
-        //       integrated in the client's parse_framebuffer_update(). See rfb_client.cpp
-        //       for implementation TODOs. Use --encodings=all to test when implemented.
+        // All encodings (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE) are fully implemented!
         std::vector<rfb::S32> encodings = parse_encodings(encodings_arg);
 
         if (encodings.empty()) {
@@ -318,23 +413,6 @@ int main(int argc, char* argv[]) {
 
         client.set_encodings(encodings);
         std::cout << "\nSet encodings: " << get_encoding_names(encodings) << "\n";
-
-        // Warn about unimplemented encodings
-        bool has_unimplemented = false;
-        for (rfb::S32 enc : encodings) {
-            if (enc == static_cast<rfb::S32>(rfb::EncodingType::ZRLE) ||
-                enc == static_cast<rfb::S32>(rfb::EncodingType::TRLE) ||
-                enc == static_cast<rfb::S32>(rfb::EncodingType::Hextile) ||
-                enc == static_cast<rfb::S32>(rfb::EncodingType::RRE)) {
-                has_unimplemented = true;
-                break;
-            }
-        }
-        if (has_unimplemented) {
-            std::cout << "WARNING: Some advertised encodings are not yet implemented in the client!\n";
-            std::cout << "         If the server uses them, protocol errors will occur.\n";
-            std::cout << "         See rfb_client.cpp parse_framebuffer_update() for TODOs.\n";
-        }
         
         // Request full framebuffer update
         const auto& server_info = client.server_info();
@@ -383,6 +461,12 @@ int main(int argc, char* argv[]) {
         std::cout << "\nProcessed " << message_count << " messages\n";
         if (got_pixels) {
             std::cout << "Successfully received framebuffer pixel data!\n";
+
+            // Save first screenshot now that we have the complete initial framebuffer
+            if (framebuffer) {
+                std::string filename = "screenshot_" + std::to_string(screenshot_count++) + ".png";
+                framebuffer->save_as_png(filename);
+            }
         } else {
             std::cout << "WARNING: No pixel data received from server\n";
         }
@@ -424,11 +508,10 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Now save the final screenshot
-        if (!latest_framebuffer.empty()) {
+        // Now save the final screenshot from the complete framebuffer
+        if (framebuffer) {
             std::string filename = "screenshot_" + std::to_string(screenshot_count++) + ".png";
-            save_framebuffer_as_png(filename, latest_fb_width, latest_fb_height,
-                                  latest_framebuffer, server_info.pixel_format);
+            framebuffer->save_as_png(filename);
             std::cout << "Saved final screenshot after animation completed\n";
         }
         

@@ -3,6 +3,8 @@
 #include <map>
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
+#include <string>
 #include <zlib.h>
 
 namespace rfb {
@@ -446,35 +448,11 @@ std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 heigh
 }
 
 std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
-    if (data.size() < 4) {
-        return std::vector<U32>();
-    }
-    
-    // Read length from first 4 bytes (big-endian)
-    U32 compressed_length = (static_cast<U32>(data[0]) << 24) |
-                           (static_cast<U32>(data[1]) << 16) |
-                           (static_cast<U32>(data[2]) << 8) |
-                           static_cast<U32>(data[3]);
-    
-    if (data.size() < 4 + compressed_length) {
-        return std::vector<U32>();
-    }
-    
-    // Decompress
-    // Estimate uncompressed size (conservative estimate)
-    uLongf uncompressed_size = static_cast<uLongf>(width) * height * 4 + 1000;
-    std::vector<U8> uncompressed(uncompressed_size);
-    
-    int ret = uncompress(uncompressed.data(), &uncompressed_size,
-                        data.data() + 4, compressed_length);
-    
-    if (ret != Z_OK) {
-        return std::vector<U32>();
-    }
-    
-    uncompressed.resize(uncompressed_size);
-    
+    // Data now contains UNCOMPRESSED tile data (decompression happened in Client using persistent stream)
+    // Just decode the tiles directly
+
     // Decode tiles (64x64 tiles for ZRLE)
+    const U8* uncompressed = data.data();
     std::vector<U32> pixels(static_cast<size_t>(width) * height);
     U8 bytes_per_cpixel = get_bytes_per_cpixel(format);
     
@@ -486,7 +464,7 @@ std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height,
             U16 tile_height = std::min(static_cast<U16>(64), static_cast<U16>(height - ty));
             
             // Decode tile
-            std::vector<U32> tile_pixels = decode_tile(uncompressed.data(), offset, tile_width, tile_height, 
+            std::vector<U32> tile_pixels = decode_tile(uncompressed, offset, tile_width, tile_height,
                                                        bytes_per_cpixel, format);
             
             // Copy tile to output
