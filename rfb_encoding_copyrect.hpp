@@ -1,5 +1,4 @@
-#ifndef RFB_ENCODING_COPYRECT_HPP
-#define RFB_ENCODING_COPYRECT_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -26,4 +25,3 @@ void decode_copyrect(const std::vector<U8>& data, U16& src_x, U16& src_y);
 
 }
 
-#endif

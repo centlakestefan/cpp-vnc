@@ -1,5 +1,4 @@
-#ifndef RFB_ENCODING_ZRLE_HPP
-#define RFB_ENCODING_ZRLE_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -31,4 +30,3 @@ std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height,
 
 }
 
-#endif

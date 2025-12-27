@@ -1,5 +1,4 @@
-#ifndef RFB_SECURITY_HPP
-#define RFB_SECURITY_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -67,4 +66,3 @@ std::unique_ptr<SecurityHandler> create_security_handler(SecurityType type, cons
 
 }
 
-#endif

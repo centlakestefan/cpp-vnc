@@ -1,5 +1,4 @@
-#ifndef RFB_TYPES_HPP
-#define RFB_TYPES_HPP
+#pragma once
 
 #include <cstdint>
 
@@ -62,4 +61,3 @@ struct PixelFormat {
 
 }
 
-#endif

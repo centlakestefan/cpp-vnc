@@ -1,5 +1,4 @@
-#ifndef RFB_CONNECTION_HPP
-#define RFB_CONNECTION_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include "rfb_buffer.hpp"
@@ -97,4 +96,3 @@ using Connection = TCPTransport;
 
 }
 
-#endif

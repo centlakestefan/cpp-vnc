@@ -1,5 +1,4 @@
-#ifndef RFB_HANDSHAKE_HPP
-#define RFB_HANDSHAKE_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -90,4 +89,3 @@ ServerInit parse_server_init(const std::vector<U8>& buffer);
 
 }
 
-#endif

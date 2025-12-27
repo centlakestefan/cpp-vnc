@@ -1,5 +1,4 @@
-#ifndef RFB_TRANSPORT_HPP
-#define RFB_TRANSPORT_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include "rfb_buffer.hpp"
@@ -54,4 +53,3 @@ std::unique_ptr<Transport> create_transport(TransportType type = TransportType::
 
 }
 
-#endif

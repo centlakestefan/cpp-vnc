@@ -1,5 +1,4 @@
-#ifndef RFB_ENCODING_RRE_HPP
-#define RFB_ENCODING_RRE_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -41,4 +40,3 @@ std::vector<U32> decode_rre(const std::vector<U8>& data, U16 width, U16 height, 
 
 }
 
-#endif

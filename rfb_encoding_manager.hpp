@@ -1,5 +1,4 @@
-#ifndef RFB_ENCODING_MANAGER_HPP
-#define RFB_ENCODING_MANAGER_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include "rfb_framebuffer.hpp"
@@ -99,4 +98,3 @@ private:
 
 }
 
-#endif

@@ -1,5 +1,4 @@
-#ifndef RFB_FRAMEBUFFER_HPP
-#define RFB_FRAMEBUFFER_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -117,4 +116,3 @@ private:
 
 }
 
-#endif

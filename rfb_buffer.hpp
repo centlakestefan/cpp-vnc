@@ -1,5 +1,4 @@
-#ifndef RFB_BUFFER_HPP
-#define RFB_BUFFER_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -79,4 +78,3 @@ namespace byte_order {
 
 }
 
-#endif

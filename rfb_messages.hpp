@@ -1,5 +1,4 @@
-#ifndef RFB_MESSAGES_HPP
-#define RFB_MESSAGES_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -86,4 +85,3 @@ std::vector<U8> serialize(const ClientCutTextMsg& msg);
 
 }
 
-#endif

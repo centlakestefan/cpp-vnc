@@ -1,5 +1,4 @@
-#ifndef RFB_PSEUDO_ENCODINGS_HPP
-#define RFB_PSEUDO_ENCODINGS_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include <vector>
@@ -38,4 +37,3 @@ void decode_cursor(const std::vector<U8>& data, U16 width, U16 height, const Pix
 
 }
 
-#endif

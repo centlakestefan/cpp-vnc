@@ -1,5 +1,4 @@
-#ifndef RFB_SERVER_HPP
-#define RFB_SERVER_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include "rfb_transport.hpp"
@@ -172,4 +171,3 @@ private:
 
 }
 
-#endif

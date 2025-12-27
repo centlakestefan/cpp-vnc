@@ -1,5 +1,4 @@
-#ifndef RFB_WEBSOCKET_HPP
-#define RFB_WEBSOCKET_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 #include "rfb_buffer.hpp"
@@ -127,4 +126,3 @@ private:
 
 }
 
-#endif

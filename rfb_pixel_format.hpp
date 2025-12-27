@@ -1,5 +1,4 @@
-#ifndef RFB_PIXEL_FORMAT_HPP
-#define RFB_PIXEL_FORMAT_HPP
+#pragma once
 
 #include "rfb_types.hpp"
 
@@ -29,4 +28,3 @@ U32 swap_pixel_bytes(U32 pixel, U8 bytes_per_pixel);
 
 }
 
-#endif
