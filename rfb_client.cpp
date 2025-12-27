@@ -351,32 +351,204 @@ void Client::parse_framebuffer_update() {
         rect.height = from_network_u16(height);
         rect.encoding_type = from_network_s32(encoding);
         
-        // For now, read pixel data based on encoding type
-        // This is simplified - full implementation would decode based on encoding
-        size_t pixel_data_size = 0;
-        
+        // Read pixel data based on encoding type
         switch (static_cast<EncodingType>(rect.encoding_type)) {
             case EncodingType::Raw:
                 // Raw encoding: width * height * bytes_per_pixel
-                pixel_data_size = rect.width * rect.height * 
-                                 (server_init_.pixel_format.bits_per_pixel / 8);
+                {
+                    size_t pixel_data_size = rect.width * rect.height * 
+                                             (server_init_.pixel_format.bits_per_pixel / 8);
+                    rect.pixel_data = read_bytes(pixel_data_size);
+                }
                 break;
                 
             case EncodingType::CopyRect:
                 // CopyRect: 4 bytes (src_x and src_y)
-                pixel_data_size = 4;
+                rect.pixel_data = read_bytes(4);
+                break;
+                
+            case EncodingType::RRE:
+                // RRE encoding: read num_subrects + background + subrects
+                {
+                    U8 bytes_per_pixel = server_init_.pixel_format.bits_per_pixel / 8;
+                    
+                    // Read number of subrectangles (4 bytes)
+                    std::vector<U8> num_subrects_data = read_bytes(4);
+                    U32 num_subrects = (static_cast<U32>(num_subrects_data[0]) << 24) |
+                                      (static_cast<U32>(num_subrects_data[1]) << 16) |
+                                      (static_cast<U32>(num_subrects_data[2]) << 8) |
+                                      static_cast<U32>(num_subrects_data[3]);
+                    
+                    // Calculate total size: already read 4 bytes + background + subrects
+                    size_t total_size = 4 + bytes_per_pixel + num_subrects * (bytes_per_pixel + 8);
+                    
+                    // Read remaining data (background + all subrects)
+                    std::vector<U8> remaining_data = read_bytes(total_size - 4);
+                    
+                    // Combine into pixel_data
+                    rect.pixel_data = num_subrects_data;
+                    rect.pixel_data.insert(rect.pixel_data.end(), remaining_data.begin(), remaining_data.end());
+                }
+                break;
+                
+            case EncodingType::Hextile:
+                // Hextile encoding: read tile by tile
+                {
+                    U8 bytes_per_pixel = server_init_.pixel_format.bits_per_pixel / 8;
+                    
+                    // Process tiles in left-to-right, top-to-bottom order
+                    for (U16 tile_y = 0; tile_y < rect.height; tile_y += 16) {
+                        for (U16 tile_x = 0; tile_x < rect.width; tile_x += 16) {
+                            U16 tile_width = std::min<U16>(16, rect.width - tile_x);
+                            U16 tile_height = std::min<U16>(16, rect.height - tile_y);
+                            
+                            // Read subencoding byte
+                            U8 subencoding = connection_.receive_u8();
+                            rect.pixel_data.push_back(subencoding);
+                            
+                            if (subencoding & 1) {  // HEXTILE_RAW
+                                // Raw tile: read all pixels
+                                size_t raw_size = tile_width * tile_height * bytes_per_pixel;
+                                std::vector<U8> raw_data = read_bytes(raw_size);
+                                rect.pixel_data.insert(rect.pixel_data.end(), raw_data.begin(), raw_data.end());
+                            } else {
+                                // Encoded tile
+                                if (subencoding & 2) {  // HEXTILE_BACKGROUND_SPECIFIED
+                                    std::vector<U8> bg_data = read_bytes(bytes_per_pixel);
+                                    rect.pixel_data.insert(rect.pixel_data.end(), bg_data.begin(), bg_data.end());
+                                }
+                                
+                                if (subencoding & 4) {  // HEXTILE_FOREGROUND_SPECIFIED
+                                    std::vector<U8> fg_data = read_bytes(bytes_per_pixel);
+                                    rect.pixel_data.insert(rect.pixel_data.end(), fg_data.begin(), fg_data.end());
+                                }
+                                
+                                if (subencoding & 8) {  // HEXTILE_ANY_SUBRECTS
+                                    U8 num_subrects = connection_.receive_u8();
+                                    rect.pixel_data.push_back(num_subrects);
+                                    
+                                    bool subrects_colored = (subencoding & 16) != 0;  // HEXTILE_SUBRECTS_COLORED
+                                    
+                                    for (U8 j = 0; j < num_subrects; ++j) {
+                                        if (subrects_colored) {
+                                            std::vector<U8> pixel_data = read_bytes(bytes_per_pixel);
+                                            rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                                        }
+                                        // Read xy and wh (2 bytes)
+                                        std::vector<U8> subrect_data = read_bytes(2);
+                                        rect.pixel_data.insert(rect.pixel_data.end(), subrect_data.begin(), subrect_data.end());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                break;
+                
+            case EncodingType::TRLE:
+                // TRLE encoding: read tile by tile (16x16 tiles)
+                {
+                    U8 bytes_per_pixel = server_init_.pixel_format.bits_per_pixel / 8;
+                    
+                    // Calculate bytes per CPIXEL (TRLE uses compact pixel representation)
+                    U8 bytes_per_cpixel = bytes_per_pixel;
+                    if (server_init_.pixel_format.true_color_flag && 
+                        server_init_.pixel_format.bits_per_pixel == 32 && 
+                        server_init_.pixel_format.depth <= 24) {
+                        bytes_per_cpixel = 3;
+                    }
+                    
+                    // Process tiles in left-to-right, top-to-bottom order
+                    for (U16 tile_y = 0; tile_y < rect.height; tile_y += 16) {
+                        for (U16 tile_x = 0; tile_x < rect.width; tile_x += 16) {
+                            U16 tile_width = std::min<U16>(16, rect.width - tile_x);
+                            U16 tile_height = std::min<U16>(16, rect.height - tile_y);
+                            
+                            // Read subencoding byte
+                            U8 subencoding = connection_.receive_u8();
+                            rect.pixel_data.push_back(subencoding);
+                            
+                            if (subencoding == 0) {
+                                // Raw tile
+                                size_t raw_size = tile_width * tile_height * bytes_per_cpixel;
+                                std::vector<U8> raw_data = read_bytes(raw_size);
+                                rect.pixel_data.insert(rect.pixel_data.end(), raw_data.begin(), raw_data.end());
+                            } else if (subencoding == 1) {
+                                // Solid tile
+                                std::vector<U8> pixel_data = read_bytes(bytes_per_cpixel);
+                                rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                            } else if (subencoding >= 2 && subencoding <= 16) {
+                                // Packed palette
+                                U8 palette_size = subencoding;
+                                std::vector<U8> palette_data = read_bytes(palette_size * bytes_per_cpixel);
+                                rect.pixel_data.insert(rect.pixel_data.end(), palette_data.begin(), palette_data.end());
+                                
+                                // Read packed pixels
+                                size_t bits_per_pixel = (palette_size <= 2) ? 1 : ((palette_size <= 4) ? 2 : 4);
+                                size_t packed_bytes = ((tile_width * tile_height * bits_per_pixel) + 7) / 8;
+                                std::vector<U8> packed_data = read_bytes(packed_bytes);
+                                rect.pixel_data.insert(rect.pixel_data.end(), packed_data.begin(), packed_data.end());
+                            } else if (subencoding == 128) {
+                                // RLE
+                                size_t pixels_remaining = tile_width * tile_height;
+                                while (pixels_remaining > 0) {
+                                    std::vector<U8> pixel_data = read_bytes(bytes_per_cpixel);
+                                    rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                                    
+                                    U8 run_length = connection_.receive_u8();
+                                    rect.pixel_data.push_back(run_length);
+                                    
+                                    pixels_remaining -= (run_length + 1);
+                                }
+                            } else if (subencoding >= 130) {
+                                // Palette RLE
+                                U8 palette_size = subencoding - 128;
+                                std::vector<U8> palette_data = read_bytes(palette_size * bytes_per_cpixel);
+                                rect.pixel_data.insert(rect.pixel_data.end(), palette_data.begin(), palette_data.end());
+                                
+                                size_t pixels_remaining = tile_width * tile_height;
+                                while (pixels_remaining > 0) {
+                                    U8 index_and_run = connection_.receive_u8();
+                                    rect.pixel_data.push_back(index_and_run);
+                                    
+                                    U8 palette_index = index_and_run & 127;
+                                    if (index_and_run & 128) {
+                                        // Run follows
+                                        U8 run_length = connection_.receive_u8();
+                                        rect.pixel_data.push_back(run_length);
+                                        pixels_remaining -= (run_length + 1);
+                                    } else {
+                                        pixels_remaining -= 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                break;
+                
+            case EncodingType::ZRLE:
+                // ZRLE encoding: read length field, then compressed data
+                {
+                    // Read length (4 bytes, big-endian)
+                    std::vector<U8> length_data = read_bytes(4);
+                    U32 length = (static_cast<U32>(length_data[0]) << 24) |
+                                (static_cast<U32>(length_data[1]) << 16) |
+                                (static_cast<U32>(length_data[2]) << 8) |
+                                static_cast<U32>(length_data[3]);
+                    
+                    // Read compressed data
+                    std::vector<U8> compressed_data = read_bytes(length);
+                    
+                    // Combine into pixel_data (length + compressed data)
+                    rect.pixel_data = length_data;
+                    rect.pixel_data.insert(rect.pixel_data.end(), compressed_data.begin(), compressed_data.end());
+                }
                 break;
                 
             default:
-                // For other encodings, we need to read based on the encoding specification
-                // This is a simplified version - full implementation would handle all encodings
-                // For now, we'll handle it as if there's no pixel data
-                pixel_data_size = 0;
+                // Unknown or pseudo-encoding - no pixel data to read
                 break;
-        }
-        
-        if (pixel_data_size > 0) {
-            rect.pixel_data = read_bytes(pixel_data_size);
         }
         
         msg.rectangles.push_back(rect);
