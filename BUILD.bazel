@@ -174,4 +174,13 @@ cc_binary(
         ":rfb_client",
         ":rfb_server",
     ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "advapi32.lib",  # For Windows Event Logging APIs
+            "crypt32.lib",   # For Windows Cryptography APIs
+            "user32.lib",    # For MessageBox and Window Station APIs
+            "ws2_32.lib",    # For Windows Sockets
+        ],
+        "//conditions:default": [],
+    }),
 )

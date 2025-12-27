@@ -3,6 +3,9 @@ module(
     version = "0.1.0",
 )
 
+# Platform support for conditional compilation
+bazel_dep(name = "platforms", version = "0.0.10")
+
 # OpenSSL for secure connections
 bazel_dep(name = "openssl", version = "3.5.4.bcr.0")
 
