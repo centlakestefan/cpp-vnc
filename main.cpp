@@ -17,23 +17,23 @@ namespace rfb {
     class EncodingManager {
     public:
         static EncodingManager& instance();
-        bool is_supported(EncodingType type) const;
-        const char* get_encoding_name(EncodingType type) const;
-        std::vector<EncodingType> get_supported_encodings() const;
-        std::vector<EncodingType> get_supported_pseudo_encodings() const;
+        bool isSupported(EncodingType type) const;
+        const char* getEncodingName(EncodingType type) const;
+        std::vector<EncodingType> getSupportedEncodings() const;
+        std::vector<EncodingType> getSupportedPseudoEncodings() const;
     };
 }
 
 // Simple VNC client example demonstrating the library usage
 
 void print_pixel_format(const rfb::PixelFormat& pf) {
-    std::cout << "  Bits per pixel: " << static_cast<int>(pf.bits_per_pixel) << "\n";
+    std::cout << "  Bits per pixel: " << static_cast<int>(pf.bitsPerPixel) << "\n";
     std::cout << "  Depth: " << static_cast<int>(pf.depth) << "\n";
-    std::cout << "  Big endian: " << (pf.big_endian_flag ? "yes" : "no") << "\n";
-    std::cout << "  True color: " << (pf.true_color_flag ? "yes" : "no") << "\n";
-    std::cout << "  Red max: " << pf.red_max << ", shift: " << static_cast<int>(pf.red_shift) << "\n";
-    std::cout << "  Green max: " << pf.green_max << ", shift: " << static_cast<int>(pf.green_shift) << "\n";
-    std::cout << "  Blue max: " << pf.blue_max << ", shift: " << static_cast<int>(pf.blue_shift) << "\n";
+    std::cout << "  Big endian: " << (pf.bigEndianFlag ? "yes" : "no") << "\n";
+    std::cout << "  True color: " << (pf.trueColorFlag ? "yes" : "no") << "\n";
+    std::cout << "  Red max: " << pf.redMax << ", shift: " << static_cast<int>(pf.redShift) << "\n";
+    std::cout << "  Green max: " << pf.greenMax << ", shift: " << static_cast<int>(pf.greenShift) << "\n";
+    std::cout << "  Blue max: " << pf.blueMax << ", shift: " << static_cast<int>(pf.blueShift) << "\n";
 }
 
 // Helper to convert encoding name to lowercase
@@ -44,7 +44,7 @@ std::string to_lower(const std::string& str) {
 }
 
 // Parse encoding names and build encoding list using EncodingManager
-std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
+std::vector<rfb::S32> parseEncodings(const std::string& encodings_str) {
     rfb::EncodingManager& manager = rfb::EncodingManager::instance();
     std::vector<rfb::S32> encodings;
 
@@ -73,7 +73,7 @@ std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
         };
 
         for (auto type : priority_order) {
-            if (manager.is_supported(type)) {
+            if (manager.isSupported(type)) {
                 encodings.push_back(static_cast<rfb::S32>(type));
             }
         }
@@ -99,9 +99,9 @@ std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
             std::string token_lower = to_lower(token);
 
             // Check regular encodings
-            auto supported = manager.get_supported_encodings();
+            auto supported = manager.getSupportedEncodings();
             for (auto type : supported) {
-                std::string name_lower = to_lower(manager.get_encoding_name(type));
+                std::string name_lower = to_lower(manager.getEncodingName(type));
                 if (name_lower == token_lower) {
                     encodings.push_back(static_cast<rfb::S32>(type));
                     found = true;
@@ -111,9 +111,9 @@ std::vector<rfb::S32> parse_encodings(const std::string& encodings_str) {
 
             // Check pseudo-encodings
             if (!found) {
-                auto pseudo = manager.get_supported_pseudo_encodings();
+                auto pseudo = manager.getSupportedPseudoEncodings();
                 for (auto type : pseudo) {
-                    std::string name_lower = to_lower(manager.get_encoding_name(type));
+                    std::string name_lower = to_lower(manager.getEncodingName(type));
                     if (name_lower == token_lower) {
                         encodings.push_back(static_cast<rfb::S32>(type));
                         found = true;
@@ -143,8 +143,8 @@ std::string get_encoding_names(const std::vector<rfb::S32>& encodings) {
         if (i > 0) result += ", ";
 
         rfb::EncodingType type = static_cast<rfb::EncodingType>(encodings[i]);
-        if (manager.is_supported(type)) {
-            result += manager.get_encoding_name(type);
+        if (manager.isSupported(type)) {
+            result += manager.getEncodingName(type);
         } else {
             result += "Unknown(" + std::to_string(encodings[i]) + ")";
         }
@@ -180,19 +180,19 @@ public:
 
     // Apply a rectangle update to the framebuffer
     void apply_rectangle(const rfb::Rectangle& rect) {
-        if (rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+        if (rect.encodingType == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
             // CopyRect: copy from source coordinates to destination
-            if (rect.pixel_data.size() >= 4) {
-                rfb::U16 src_x = (rect.pixel_data[0] << 8) | rect.pixel_data[1];
-                rfb::U16 src_y = (rect.pixel_data[2] << 8) | rect.pixel_data[3];
+            if (rect.pixelData.size() >= 4) {
+                rfb::U16 src_x = (rect.pixelData[0] << 8) | rect.pixelData[1];
+                rfb::U16 src_y = (rect.pixelData[2] << 8) | rect.pixelData[3];
 
                 // Copy pixels from (src_x, src_y) to (rect.x_position, rect.y_position)
                 for (rfb::U16 y = 0; y < rect.height; ++y) {
                     for (rfb::U16 x = 0; x < rect.width; ++x) {
                         rfb::U16 src_px = src_x + x;
                         rfb::U16 src_py = src_y + y;
-                        rfb::U16 dst_px = rect.x_position + x;
-                        rfb::U16 dst_py = rect.y_position + y;
+                        rfb::U16 dst_px = rect.xPosition + x;
+                        rfb::U16 dst_py = rect.yPosition + y;
 
                         // Bounds check
                         if (src_px < width_ && src_py < height_ &&
@@ -204,18 +204,18 @@ public:
                     }
                 }
             }
-        } else if (!rect.decoded_pixels.empty()) {
+        } else if (!rect.decodedPixels.empty()) {
             // Normal encoding: write decoded pixels to framebuffer
             for (rfb::U16 y = 0; y < rect.height; ++y) {
                 for (rfb::U16 x = 0; x < rect.width; ++x) {
-                    rfb::U16 fb_x = rect.x_position + x;
-                    rfb::U16 fb_y = rect.y_position + y;
+                    rfb::U16 fb_x = rect.xPosition + x;
+                    rfb::U16 fb_y = rect.yPosition + y;
 
                     // Bounds check
                     if (fb_x < width_ && fb_y < height_) {
                         size_t src_offset = y * rect.width + x;
                         size_t dst_offset = fb_y * width_ + fb_x;
-                        pixels_[dst_offset] = rect.decoded_pixels[src_offset];
+                        pixels_[dst_offset] = rect.decodedPixels[src_offset];
                     }
                 }
             }
@@ -319,42 +319,42 @@ int main(int argc, char* argv[]) {
     // Setup callbacks
     rfb::ClientCallbacks callbacks;
 
-    callbacks.on_connected = [&framebuffer](const rfb::ServerInit& server_info) {
+    callbacks.onConnected = [&framebuffer](const rfb::ServerInit& server_info) {
         std::cout << "\n=== Connected to server ===\n";
         std::cout << "Server name: " << server_info.name << "\n";
-        std::cout << "Framebuffer size: " << server_info.framebuffer_width
-                  << "x" << server_info.framebuffer_height << "\n";
+        std::cout << "Framebuffer size: " << server_info.framebufferWidth
+                  << "x" << server_info.framebufferHeight << "\n";
         std::cout << "Pixel format:\n";
-        print_pixel_format(server_info.pixel_format);
+        print_pixel_format(server_info.pixelFormat);
 
         // Create virtual framebuffer to accumulate updates
         framebuffer = std::make_unique<VirtualFramebuffer>(
-            server_info.framebuffer_width,
-            server_info.framebuffer_height
+            server_info.framebufferWidth,
+            server_info.framebufferHeight
         );
         std::cout << "\nInitialized virtual framebuffer ("
-                  << server_info.framebuffer_width << "x"
-                  << server_info.framebuffer_height << " pixels)\n";
+                  << server_info.framebufferWidth << "x"
+                  << server_info.framebufferHeight << " pixels)\n";
     };
 
     bool got_pixels = false;
     int screenshot_count = 0;
 
-    callbacks.on_framebuffer_update = [&](const rfb::FramebufferUpdateMsg& update) {
+    callbacks.onFramebufferUpdate = [&](const rfb::FramebufferUpdateMsg& update) {
         std::cout << "\n--- Framebuffer Update ---\n";
         std::cout << "Rectangles: " << update.rectangles.size() << "\n";
 
         for (size_t i = 0; i < update.rectangles.size(); ++i) {
             const auto& rect = update.rectangles[i];
             std::cout << "  Rectangle " << i << ": "
-                      << "pos=(" << rect.x_position << "," << rect.y_position << ") "
+                      << "pos=(" << rect.xPosition << "," << rect.yPosition << ") "
                       << "size=" << rect.width << "x" << rect.height << " "
-                      << "encoding=" << rect.encoding_type;
+                      << "encoding=" << rect.encodingType;
 
-            if (rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+            if (rect.encodingType == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
                 std::cout << " (CopyRect)";
-            } else if (!rect.decoded_pixels.empty()) {
-                std::cout << " decoded=" << rect.decoded_pixels.size() << " pixels";
+            } else if (!rect.decodedPixels.empty()) {
+                std::cout << " decoded=" << rect.decodedPixels.size() << " pixels";
             }
             std::cout << "\n";
 
@@ -363,39 +363,39 @@ int main(int argc, char* argv[]) {
                 framebuffer->apply_rectangle(rect);
 
                 // Track if we've received actual pixel data
-                if (!rect.decoded_pixels.empty() ||
-                    rect.encoding_type == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
+                if (!rect.decodedPixels.empty() ||
+                    rect.encodingType == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
                     got_pixels = true;
                 }
             }
         }
     };
     
-    callbacks.on_color_map_entries = [](const rfb::SetColorMapEntriesMsg& msg) {
+    callbacks.onColorMapEntries = [](const rfb::SetColorMapEntriesMsg& msg) {
         std::cout << "\n--- Color Map Update ---\n";
-        std::cout << "First color: " << msg.first_color << "\n";
+        std::cout << "First color: " << msg.firstColor << "\n";
         std::cout << "Number of colors: " << msg.colors.size() << "\n";
     };
     
-    callbacks.on_bell = []() {
+    callbacks.onBell = []() {
         std::cout << "\n--- Bell ---\n";
         std::cout << "Server sent bell signal\n";
     };
     
-    callbacks.on_server_cut_text = [](const std::string& text) {
+    callbacks.onServerCutText = [](const std::string& text) {
         std::cout << "\n--- Server Cut Text ---\n";
         std::cout << "Text (" << text.length() << " bytes): " << text << "\n";
     };
     
-    callbacks.on_disconnected = []() {
+    callbacks.onDisconnected = []() {
         std::cout << "\n=== Disconnected from server ===\n";
     };
     
-    callbacks.on_error = [](const std::string& error) {
+    callbacks.onError = [](const std::string& error) {
         std::cerr << "\nERROR: " << error << "\n";
     };
     
-    client.set_callbacks(callbacks);
+    client.setCallbacks(callbacks);
     
     // Connect to server
     try {
@@ -404,21 +404,21 @@ int main(int argc, char* argv[]) {
         // Set preferred encodings
         // Parse from command line or use defaults
         // All encodings (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE) are fully implemented!
-        std::vector<rfb::S32> encodings = parse_encodings(encodings_arg);
+        std::vector<rfb::S32> encodings = parseEncodings(encodings_arg);
 
         if (encodings.empty()) {
             std::cerr << "ERROR: No valid encodings specified\n";
             return 1;
         }
 
-        client.set_encodings(encodings);
+        client.setEncodings(encodings);
         std::cout << "\nSet encodings: " << get_encoding_names(encodings) << "\n";
         
         // Request full framebuffer update
-        const auto& server_info = client.server_info();
-        client.request_framebuffer_update(0, 0, 
-                                         server_info.framebuffer_width,
-                                         server_info.framebuffer_height,
+        const auto& server_info = client.serverInfo();
+        client.requestFramebufferUpdate(0, 0, 
+                                         server_info.framebufferWidth,
+                                         server_info.framebufferHeight,
                                          false);
         
         std::cout << "Requested initial framebuffer update\n";
@@ -430,24 +430,24 @@ int main(int argc, char* argv[]) {
         int idle_iterations = 0;
         const int max_idle_iterations = 30;  // Exit after ~3 seconds of no messages
 
-        while (message_count < max_messages && client.is_connected() && idle_iterations < max_idle_iterations) {
-            if (client.process_message()) {
+        while (message_count < max_messages && client.isConnected() && idle_iterations < max_idle_iterations) {
+            if (client.processMessage()) {
                 message_count++;
                 idle_iterations = 0;  // Reset idle counter when we get a message
 
                 // If we haven't gotten pixel data yet, request another non-incremental update
                 if (!got_pixels) {
                     std::cout << "No pixel data yet, requesting another update...\n";
-                    client.request_framebuffer_update(0, 0,
-                                                     server_info.framebuffer_width,
-                                                     server_info.framebuffer_height,
+                    client.requestFramebufferUpdate(0, 0,
+                                                     server_info.framebufferWidth,
+                                                     server_info.framebufferHeight,
                                                      false);
                 }
                 // Once we have pixels, request incremental updates
                 else if (message_count % 3 == 0) {
-                    client.request_framebuffer_update(0, 0,
-                                                     server_info.framebuffer_width,
-                                                     server_info.framebuffer_height,
+                    client.requestFramebufferUpdate(0, 0,
+                                                     server_info.framebufferWidth,
+                                                     server_info.framebufferHeight,
                                                      true);
                     std::cout << "Requested incremental update\n";
                 }
@@ -473,16 +473,16 @@ int main(int argc, char* argv[]) {
         
         // Send some example events
         std::cout << "\nSending Ctrl-Alt-Delete...\n";
-        client.send_ctrl_alt_delete();
+        client.sendCtrlAltDelete();
 
         // Wait for the screen to start updating
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
         // Request incremental updates to capture all animation frames
         std::cout << "Requesting framebuffer updates after Ctrl-Alt-Delete...\n";
-        client.request_framebuffer_update(0, 0,
-                                         server_info.framebuffer_width,
-                                         server_info.framebuffer_height,
+        client.requestFramebufferUpdate(0, 0,
+                                         server_info.framebufferWidth,
+                                         server_info.framebufferHeight,
                                          false);
 
         // Process messages for a longer period to capture the animation
@@ -491,16 +491,16 @@ int main(int argc, char* argv[]) {
         const int max_idle = 20;  // 2 seconds with no updates = animation done
 
         std::cout << "Waiting for animation to complete...\n";
-        while (idle_count < max_idle && client.is_connected()) {
-            if (client.process_message()) {
+        while (idle_count < max_idle && client.isConnected()) {
+            if (client.processMessage()) {
                 updates_received++;
                 idle_count = 0;  // Reset idle counter
                 std::cout << "  Update " << updates_received << " received\n";
 
                 // Request another incremental update
-                client.request_framebuffer_update(0, 0,
-                                                 server_info.framebuffer_width,
-                                                 server_info.framebuffer_height,
+                client.requestFramebufferUpdate(0, 0,
+                                                 server_info.framebufferWidth,
+                                                 server_info.framebufferHeight,
                                                  true);
             } else {
                 idle_count++;

@@ -100,7 +100,7 @@ namespace {
         
         if (bytes_per_cpixel == 3) {
             // Special 3-byte format
-            if (format.big_endian_flag) {
+            if (format.bigEndianFlag) {
                 pixel = (static_cast<U32>(bytes[0]) << 16) | 
                         (static_cast<U32>(bytes[1]) << 8) |
                         static_cast<U32>(bytes[2]);
@@ -147,7 +147,7 @@ namespace {
     }
     
     // Encode a single tile (same as TRLE, but no palette reuse - subencoding 127/129 not allowed)
-    std::vector<U8> encode_tile(const std::vector<U32>& tile_pixels, U16 tile_width, U16 tile_height, 
+    std::vector<U8> encodeTile(const std::vector<U32>& tile_pixels, U16 tile_width, U16 tile_height, 
                                 U8 bytes_per_cpixel, const PixelFormat& format) {
         std::vector<U8> result;
         size_t tile_size = tile_pixels.size();
@@ -267,7 +267,7 @@ namespace {
     }
     
     // Decode a single tile (same as TRLE, but no palette reuse - subencoding 127/129 not allowed)
-    std::vector<U32> decode_tile(const U8* data, size_t& offset, size_t tile_width, size_t tile_height, 
+    std::vector<U32> decodeTile(const U8* data, size_t& offset, size_t tile_width, size_t tile_height, 
                                  U8 bytes_per_cpixel, const PixelFormat& format) {
         size_t tile_size = tile_width * tile_height;
         std::vector<U32> pixels;
@@ -389,7 +389,7 @@ namespace {
     }
 }
 
-std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U8> encodeZrle(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     U8 bytes_per_cpixel = get_bytes_per_cpixel(format);
     
     // First encode tiles without compression (64x64 tiles for ZRLE)
@@ -412,7 +412,7 @@ std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 heigh
             }
             
             // Encode tile
-            std::vector<U8> tile_data = encode_tile(tile_pixels, tile_width, tile_height, bytes_per_cpixel, format);
+            std::vector<U8> tile_data = encodeTile(tile_pixels, tile_width, tile_height, bytes_per_cpixel, format);
             uncompressed.insert(uncompressed.end(), tile_data.begin(), tile_data.end());
         }
     }
@@ -447,7 +447,7 @@ std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 heigh
     return result;
 }
 
-std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U32> decodeZrle(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
     // Data now contains UNCOMPRESSED tile data (decompression happened in Client using persistent stream)
     // Just decode the tiles directly
 
@@ -464,7 +464,7 @@ std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height,
             U16 tile_height = std::min(static_cast<U16>(64), static_cast<U16>(height - ty));
             
             // Decode tile
-            std::vector<U32> tile_pixels = decode_tile(uncompressed, offset, tile_width, tile_height,
+            std::vector<U32> tile_pixels = decodeTile(uncompressed, offset, tile_width, tile_height,
                                                        bytes_per_cpixel, format);
             
             // Copy tile to output

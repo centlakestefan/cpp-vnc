@@ -110,7 +110,7 @@ namespace {
     }
     
     // Simple RRE encoder - creates one subrectangle for each contiguous run of pixels
-    std::vector<RRESubrect> create_subrects(const std::vector<U32>& pixels, U16 width, U16 height, U32 background) {
+    std::vector<RRESubrect> createSubrects(const std::vector<U32>& pixels, U16 width, U16 height, U32 background) {
         std::vector<RRESubrect> subrects;
         
         // Simple scan line approach: create a subrectangle for each run of non-background pixels
@@ -147,7 +147,7 @@ namespace {
     }
 }
 
-std::vector<U8> encode_rre(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U8> encodeRre(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
     U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
@@ -155,7 +155,7 @@ std::vector<U8> encode_rre(const std::vector<U32>& pixels, U16 width, U16 height
     U32 background = find_most_common_pixel(pixels);
     
     // Create subrectangles
-    std::vector<RRESubrect> subrects = create_subrects(pixels, width, height, background);
+    std::vector<RRESubrect> subrects = createSubrects(pixels, width, height, background);
     
     // Calculate buffer size:
     // 4 bytes (number of subrectangles) + 
@@ -203,7 +203,7 @@ std::vector<U8> encode_rre(const std::vector<U32>& pixels, U16 width, U16 height
     return buffer;
 }
 
-std::vector<U32> decode_rre(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U32> decodeRre(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
     U8 bytes_per_pixel = format.bitsPerPixel / 8;
     

@@ -18,6 +18,28 @@
       <Platform>x64</Platform>
     </ProjectConfiguration>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="rfb_buffer.cpp" />
+    <ClCompile Include="rfb_client.cpp" />
+    <ClCompile Include="rfb_connection.cpp" />
+    <ClCompile Include="rfb_encoding_copyrect.cpp" />
+    <ClCompile Include="rfb_encoding_hextile.cpp" />
+    <ClCompile Include="rfb_encoding_manager.cpp" />
+    <ClCompile Include="rfb_encoding_raw.cpp" />
+    <ClCompile Include="rfb_encoding_rre.cpp" />
+    <ClCompile Include="rfb_encoding_trle.cpp" />
+    <ClCompile Include="rfb_encoding_zrle.cpp" />
+    <ClCompile Include="rfb_framebuffer.cpp" />
+    <ClCompile Include="rfb_handshake.cpp" />
+    <ClCompile Include="rfb_messages.cpp" />
+    <ClCompile Include="rfb_pixel_format.cpp" />
+    <ClCompile Include="rfb_pseudo_encodings.cpp" />
+    <ClCompile Include="rfb_security.cpp" />
+    <ClCompile Include="rfb_server.cpp" />
+    <ClCompile Include="rfb_server_messages.cpp" />
+    <ClCompile Include="server_example.cpp" />
+  </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>18.0</VCProjectVersion>
     <ProjectGuid>{E00D57CE-767D-3137-5E04-5512AA225551}</ProjectGuid>
@@ -63,7 +85,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <NMakeBuildCommandLine>bazel build //:vnc_client</NMakeBuildCommandLine>
+    <NMakeBuildCommandLine>bazel build //:cpp-vnc</NMakeBuildCommandLine>
     <NMakeOutput>testvnc.exe</NMakeOutput>
     <NMakePreprocessorDefinitions>_DEBUG;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
   </PropertyGroup>
@@ -84,21 +106,6 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
   </ItemDefinitionGroup>
-  <ItemGroup>
-    <ClCompile Include="arg_parser.cpp" />
-    <ClCompile Include="vmware_auth.cpp" />
-    <ClCompile Include="vmware_main.cpp" />
-    <ClCompile Include="vmware_ticket.cpp" />
-    <ClCompile Include="vnc_client_main.cpp" />
-    <ClCompile Include="websocket_vnc.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="arg_parser.h" />
-    <ClInclude Include="vmware_auth.h" />
-    <ClInclude Include="vmware_main.h" />
-    <ClInclude Include="vmware_ticket.h" />
-    <ClInclude Include="websocket_vnc.h" />
-  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

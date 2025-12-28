@@ -68,7 +68,7 @@ void animate_framebuffer() {
 
 // Send framebuffer update to a specific session
 void send_update_to_session(rfb::ServerSession* session) {
-    if (!session->is_ready()) {
+    if (!session->isReady()) {
         return;
     }
     
@@ -82,7 +82,7 @@ void send_update_to_session(rfb::ServerSession* session) {
     
     // Get client pixel format for conversion
     const rfb::PixelFormat& client_pf = session->client_pixel_format();
-    const rfb::PixelFormat& server_pf = framebuffer.pixel_format();
+    const rfb::PixelFormat& server_pf = framebuffer.pixelFormat();
     
     // Convert dirty regions to rectangles
     for (const auto& rect : dirty_regions) {
@@ -91,15 +91,15 @@ void send_update_to_session(rfb::ServerSession* session) {
         rect_header.y_position = rect.y;
         rect_header.width = rect.width;
         rect_header.height = rect.height;
-        rect_header.encoding_type = static_cast<rfb::S32>(rfb::EncodingType::Raw);
+        rect_header.encodingType = static_cast<rfb::S32>(rfb::EncodingType::Raw);
         
         // Get pixel data for this rectangle
         std::vector<rfb::U32> pixels = framebuffer.get_rectangle(
             rect.x, rect.y, rect.width, rect.height);
         
         // Convert pixels and write to buffer
-        const U8 bytes_per_pixel = client_pf.bits_per_pixel / 8;
-        rect_header.pixel_data.reserve(pixels.size() * bytes_per_pixel);
+        const U8 bytes_per_pixel = client_pf.bitsPerPixel / 8;
+        rect_header.pixelData.reserve(pixels.size() * bytes_per_pixel);
         
         for (rfb::U32 pixel : pixels) {
             // Convert pixel from server format to client format
@@ -107,7 +107,7 @@ void send_update_to_session(rfb::ServerSession* session) {
             
             // Write pixel bytes
             for (U8 i = 0; i < bytes_per_pixel; ++i) {
-                rect_header.pixel_data.push_back((converted >> (i * 8)) & 0xFF);
+                rect_header.pixelData.push_back((converted >> (i * 8)) & 0xFF);
             }
         }
         
@@ -189,7 +189,7 @@ int main(int argc, char* argv[]) {
     
     callbacks.on_set_pixel_format = [](rfb::ServerSession* session, const rfb::PixelFormat& pf) {
         std::cout << "\n--- Client set pixel format ---\n";
-        std::cout << "Bits per pixel: " << static_cast<int>(pf.bits_per_pixel) << "\n";
+        std::cout << "Bits per pixel: " << static_cast<int>(pf.bitsPerPixel) << "\n";
         std::cout << "Depth: " << static_cast<int>(pf.depth) << "\n";
     };
     
@@ -273,7 +273,7 @@ int main(int argc, char* argv[]) {
         std::cout << "Text (" << text.length() << " bytes): " << text << "\n";
     };
     
-    callbacks.on_error = [](const std::string& error) {
+    callbacks.onError = [](const std::string& error) {
         std::cerr << "\nERROR: " << error << "\n";
     };
     

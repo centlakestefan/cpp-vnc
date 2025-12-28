@@ -2,28 +2,28 @@
 
 namespace rfb {
 
-U16 extract_red(U32 pixel, const PixelFormat& format) {
+U16 extractRed(U32 pixel, const PixelFormat& format) {
     if (!format.trueColorFlag) {
         return 0;
     }
     return (pixel >> format.redShift) & format.redMax;
 }
 
-U16 extract_green(U32 pixel, const PixelFormat& format) {
+U16 extractGreen(U32 pixel, const PixelFormat& format) {
     if (!format.trueColorFlag) {
         return 0;
     }
     return (pixel >> format.greenShift) & format.greenMax;
 }
 
-U16 extract_blue(U32 pixel, const PixelFormat& format) {
+U16 extractBlue(U32 pixel, const PixelFormat& format) {
     if (!format.trueColorFlag) {
         return 0;
     }
     return (pixel >> format.blueShift) & format.blueMax;
 }
 
-U32 create_pixel(U16 red, U16 green, U16 blue, const PixelFormat& format) {
+U32 createPixel(U16 red, U16 green, U16 blue, const PixelFormat& format) {
     if (!format.trueColorFlag) {
         return 0;
     }
@@ -43,9 +43,9 @@ U32 create_pixel(U16 red, U16 green, U16 blue, const PixelFormat& format) {
 
 U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
     // Extract color components from source format
-    U16 red = extract_red(pixel, from);
-    U16 green = extract_green(pixel, from);
-    U16 blue = extract_blue(pixel, from);
+    U16 red = extractRed(pixel, from);
+    U16 green = extractGreen(pixel, from);
+    U16 blue = extractBlue(pixel, from);
     
     // Scale color components to target format
     if (from.redMax != to.redMax && from.redMax > 0) {
@@ -59,7 +59,7 @@ U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
     }
     
     // Create pixel in target format
-    return create_pixel(red, green, blue, to);
+    return createPixel(red, green, blue, to);
 }
 
 PixelFormat pixel_format_rgb888() {

@@ -13,8 +13,8 @@ namespace rfb {
 class EncodingManager {
 public:
     static EncodingManager& instance();
-    bool is_supported(EncodingType type) const;
-    bool is_pseudo_encoding(EncodingType type) const;
+    bool isSupported(EncodingType type) const;
+    bool isPseudoEncoding(EncodingType type) const;
     std::vector<U32> decode(const std::vector<U8>& data, U16 width, U16 height,
                            const PixelFormat& format, EncodingType type);
 };
@@ -40,7 +40,7 @@ namespace {
 }
 
 Client::Client()
-    : m_connection(create_transport(TransportType::TCP)),
+    : m_connection(createTransport(TransportType::TCP)),
       m_connected(false),
       m_zrleStream(nullptr),
       m_zrleStreamInitialized(false) {
@@ -65,18 +65,18 @@ void Client::connect(const std::string& host, U16 display_number, const std::str
         m_connection->connect(host, port);
         
         // Perform handshake
-        perform_handshake(password);
+        performHandshake(password);
         
         m_connected = true;
         
         // Notify connection established
-        if (m_callbacks.on_connected) {
-            m_callbacks.on_connected(m_serverInit);
+        if (m_callbacks.onConnected) {
+            m_callbacks.onConnected(m_serverInit);
         }
     } catch (const std::exception& e) {
         m_connected = false;
-        if (m_callbacks.on_error) {
-            m_callbacks.on_error(std::string("Connection failed: ") + e.what());
+        if (m_callbacks.onError) {
+            m_callbacks.onError(std::string("Connection failed: ") + e.what());
         }
         throw;
     }
@@ -88,19 +88,19 @@ void Client::disconnect() {
         m_connected = false;
 
         // Reset ZRLE stream on disconnect
-        reset_zrle_stream();
+        resetZrleStream();
 
-        if (m_callbacks.on_disconnected) {
-            m_callbacks.on_disconnected();
+        if (m_callbacks.onDisconnected) {
+            m_callbacks.onDisconnected();
         }
     }
 }
 
-bool Client::is_connected() const {
-    return m_connected && m_connection->is_connected();
+bool Client::isConnected() const {
+    return m_connected && m_connection->isConnected();
 }
 
-void Client::init_zrle_stream() {
+void Client::initZrleStream() {
     if (!m_zrleStreamInitialized) {
         m_zrleStream = std::make_unique<z_stream>();
         std::memset(m_zrleStream.get(), 0, sizeof(z_stream));
@@ -116,7 +116,7 @@ void Client::init_zrle_stream() {
     }
 }
 
-void Client::reset_zrle_stream() {
+void Client::resetZrleStream() {
     if (m_zrleStreamInitialized && m_zrleStream) {
         inflateEnd(m_zrleStream.get());
         m_zrleStreamInitialized = false;
@@ -124,10 +124,10 @@ void Client::reset_zrle_stream() {
     }
 }
 
-std::vector<U8> Client::decompress_zrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size) {
+std::vector<U8> Client::decompressZrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size) {
     // Initialize stream on first use
     if (!m_zrleStreamInitialized) {
-        init_zrle_stream();
+        initZrleStream();
     }
 
     // Prepare output buffer
@@ -176,20 +176,20 @@ std::vector<U8> Client::decompress_zrle(const U8* compressed_data, U32 compresse
     return uncompressed;
 }
 
-void Client::set_callbacks(const ClientCallbacks& callbacks) {
+void Client::setCallbacks(const ClientCallbacks& callbacks) {
     m_callbacks = callbacks;
 }
 
-void Client::perform_handshake(const std::string& password) {
-    protocol_version_handshake();
-    security_handshake(password);
-    initialization_handshake();
+void Client::performHandshake(const std::string& password) {
+    protocolVersionHandshake();
+    securityHandshake(password);
+    initializationHandshake();
 }
 
-void Client::protocol_version_handshake() {
+void Client::protocolVersionHandshake() {
     // Receive server protocol version
-    std::vector<U8> version_buffer = read_bytes(ProtocolVersion::SIZE);
-    ProtocolVersion server_version = parse_protocol_version(version_buffer);
+    std::vector<U8> version_buffer = readBytes(ProtocolVersion::SIZE);
+    ProtocolVersion server_version = parseProtocolVersion(version_buffer);
     
     // Send client protocol version (use 3.8)
     ProtocolVersion client_version;
@@ -199,26 +199,26 @@ void Client::protocol_version_handshake() {
     m_connection->send(client_version_data.data(), client_version_data.size());
 }
 
-void Client::security_handshake(const std::string& password) {
+void Client::securityHandshake(const std::string& password) {
     // Receive security types
-    std::vector<U8> num_types_buffer = read_bytes(1);
+    std::vector<U8> num_types_buffer = readBytes(1);
     U8 num_types = num_types_buffer[0];
     
     if (num_types == 0) {
         // Connection failed
-        std::vector<U8> length_buffer = read_bytes(4);
+        std::vector<U8> length_buffer = readBytes(4);
         U32 length;
         std::memcpy(&length, length_buffer.data(), sizeof(U32));
         length = from_network_u32(length);
         
-        std::vector<U8> reason_buffer = read_bytes(length);
+        std::vector<U8> reason_buffer = readBytes(length);
         std::string reason(reinterpret_cast<const char*>(reason_buffer.data()), length);
         
         throw std::runtime_error("Connection failed: " + reason);
     }
     
     // Read security types
-    std::vector<U8> types_buffer = read_bytes(num_types);
+    std::vector<U8> types_buffer = readBytes(num_types);
     std::vector<SecurityType> types;
     for (U8 i = 0; i < num_types; ++i) {
         types.push_back(static_cast<SecurityType>(types_buffer[i]));
@@ -260,18 +260,18 @@ void Client::security_handshake(const std::string& password) {
     // Perform security-specific handshake
     if (selected_type == SecurityType::VNCAuthentication) {
         // Receive 16-byte challenge
-        std::vector<U8> challenge = read_bytes(16);
+        std::vector<U8> challenge = readBytes(16);
         
         // Process challenge with password
-        auto security_handler = create_security_handler(SecurityType::VNCAuthentication, password);
-        std::vector<U8> response = security_handler->process_challenge(challenge);
+        auto security_handler = createSecurityHandler(SecurityType::VNCAuthentication, password);
+        std::vector<U8> response = security_handler->processChallenge(challenge);
         
         // Send response
         m_connection->send(response.data(), response.size());
     }
     
     // Receive security result
-    std::vector<U8> result_buffer = read_bytes(4);
+    std::vector<U8> result_buffer = readBytes(4);
     U32 result;
     std::memcpy(&result, result_buffer.data(), sizeof(U32));
     result = from_network_u32(result);
@@ -279,27 +279,27 @@ void Client::security_handshake(const std::string& password) {
     if (result != 0) {
         // Authentication failed
         // In protocol 3.8, server sends reason string
-        std::vector<U8> length_buffer = read_bytes(4);
+        std::vector<U8> length_buffer = readBytes(4);
         U32 length;
         std::memcpy(&length, length_buffer.data(), sizeof(U32));
         length = from_network_u32(length);
         
-        std::vector<U8> reason_buffer = read_bytes(length);
+        std::vector<U8> reason_buffer = readBytes(length);
         std::string reason(reinterpret_cast<const char*>(reason_buffer.data()), length);
         
         throw std::runtime_error("Authentication failed: " + reason);
     }
 }
 
-void Client::initialization_handshake() {
+void Client::initializationHandshake() {
     // Send ClientInit (shared flag = 1 for shared access)
     ClientInit client_init;
-    client_init.shared_flag = 1;
+    client_init.sharedFlag = 1;
     std::vector<U8> client_init_data = serialize(client_init);
     m_connection->send(client_init_data.data(), client_init_data.size());
     
     // Receive ServerInit (at least 24 bytes: 2+2+16+4)
-    std::vector<U8> server_init_buffer = read_bytes(24);
+    std::vector<U8> server_init_buffer = readBytes(24);
     
     // Parse name length
     U32 name_length;
@@ -308,141 +308,141 @@ void Client::initialization_handshake() {
     
     // Read name string
     if (name_length > 0) {
-        std::vector<U8> name_buffer = read_bytes(name_length);
+        std::vector<U8> name_buffer = readBytes(name_length);
         server_init_buffer.insert(server_init_buffer.end(), name_buffer.begin(), name_buffer.end());
     }
     
     // Parse ServerInit
-    m_serverInit = parse_server_init(server_init_buffer);
+    m_serverInit = parseServerInit(server_init_buffer);
 }
 
-void Client::set_pixel_format(const PixelFormat& format) {
+void Client::setPixelFormat(const PixelFormat& format) {
     SetPixelFormatMsg msg;
-    msg.pixel_format = format;
+    msg.pixelFormat = format;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::set_encodings(const std::vector<S32>& encodings) {
+void Client::setEncodings(const std::vector<S32>& encodings) {
     SetEncodingsMsg msg;
     msg.encodings = encodings;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::request_framebuffer_update(U16 x, U16 y, U16 width, U16 height, bool incremental) {
+void Client::requestFramebufferUpdate(U16 x, U16 y, U16 width, U16 height, bool incremental) {
     FramebufferUpdateRequestMsg msg;
     msg.incremental = incremental ? 1 : 0;
-    msg.x_position = x;
-    msg.y_position = y;
+    msg.xPosition = x;
+    msg.yPosition = y;
     msg.width = width;
     msg.height = height;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::send_key_event(U32 key, bool down) {
+void Client::sendKeyEvent(U32 key, bool down) {
     KeyEventMsg msg;
-    msg.down_flag = down ? 1 : 0;
+    msg.downFlag = down ? 1 : 0;
     msg.key = key;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::send_pointer_event(U8 button_mask, U16 x, U16 y) {
+void Client::sendPointerEvent(U8 button_mask, U16 x, U16 y) {
     PointerEventMsg msg;
-    msg.button_mask = button_mask;
-    msg.x_position = x;
-    msg.y_position = y;
+    msg.buttonMask = button_mask;
+    msg.xPosition = x;
+    msg.yPosition = y;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::send_cut_text(const std::string& text) {
+void Client::sendCutText(const std::string& text) {
     ClientCutTextMsg msg;
     msg.text = text;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
 }
 
-void Client::send_ctrl_alt_delete() {
+void Client::sendCtrlAltDelete() {
     // X11 keysym values for Ctrl-Alt-Delete
     constexpr U32 XK_Control_L = 0xffe3;
     constexpr U32 XK_Alt_L = 0xffe9;
     constexpr U32 XK_Delete = 0xffff;
 
     // Send key down events in sequence
-    send_key_event(XK_Control_L, true);
-    send_key_event(XK_Alt_L, true);
-    send_key_event(XK_Delete, true);
+    sendKeyEvent(XK_Control_L, true);
+    sendKeyEvent(XK_Alt_L, true);
+    sendKeyEvent(XK_Delete, true);
 
     // Send key up events in reverse order
-    send_key_event(XK_Delete, false);
-    send_key_event(XK_Alt_L, false);
-    send_key_event(XK_Control_L, false);
+    sendKeyEvent(XK_Delete, false);
+    sendKeyEvent(XK_Alt_L, false);
+    sendKeyEvent(XK_Control_L, false);
 }
 
-bool Client::process_message() {
-    if (!is_connected()) {
+bool Client::processMessage() {
+    if (!isConnected()) {
         return false;
     }
     
     // Check if data is available (non-blocking)
-    if (!m_connection->has_data_available(0)) {
+    if (!m_connection->hasDataAvailable(0)) {
         return false;
     }
     
     try {
         // Read message type
-        U8 msg_type = m_connection->receive_u8();
+        U8 msg_type = m_connection->receiveU8();
         
         // Process message based on type
         switch (static_cast<ServerToClientMsg>(msg_type)) {
             case ServerToClientMsg::FramebufferUpdate:
-                parse_framebuffer_update();
+                parseFramebufferUpdate();
                 break;
                 
             case ServerToClientMsg::SetColorMapEntries:
-                parse_set_color_map_entries();
+                parseSetColorMapEntries();
                 break;
                 
             case ServerToClientMsg::Bell:
-                parse_bell();
+                parseBell();
                 break;
                 
             case ServerToClientMsg::ServerCutText:
-                parse_server_cut_text();
+                parseServerCutText();
                 break;
                 
             default:
-                if (m_callbacks.on_error) {
-                    m_callbacks.on_error("Unknown message type: " + std::to_string(msg_type));
+                if (m_callbacks.onError) {
+                    m_callbacks.onError("Unknown message type: " + std::to_string(msg_type));
                 }
                 return false;
         }
         
         return true;
     } catch (const std::exception& e) {
-        if (m_callbacks.on_error) {
-            m_callbacks.on_error(std::string("Error processing message: ") + e.what());
+        if (m_callbacks.onError) {
+            m_callbacks.onError(std::string("Error processing message: ") + e.what());
         }
         disconnect();
         return false;
     }
 }
 
-void Client::run_event_loop() {
-    while (is_connected()) {
+void Client::runEventLoop() {
+    while (isConnected()) {
         // Process messages with a timeout
-        if (m_connection->has_data_available(100)) {
-            process_message();
+        if (m_connection->hasDataAvailable(100)) {
+            processMessage();
         }
     }
 }
 
-void Client::parse_framebuffer_update() {
+void Client::parseFramebufferUpdate() {
     // Read padding (1 byte) and number of rectangles (2 bytes)
-    std::vector<U8> header = read_bytes(3);
+    std::vector<U8> header = readBytes(3);
     U16 num_rectangles;
     std::memcpy(&num_rectangles, &header[1], sizeof(U16));
     num_rectangles = from_network_u16(num_rectangles);
@@ -454,7 +454,7 @@ void Client::parse_framebuffer_update() {
         Rectangle rect;
         
         // Read rectangle header (12 bytes)
-        std::vector<U8> rect_header = read_bytes(Rectangle::HEADER_SIZE);
+        std::vector<U8> rect_header = readBytes(Rectangle::HEADER_SIZE);
         
         U16 x_pos, y_pos, width, height;
         S32 encoding;
@@ -465,35 +465,35 @@ void Client::parse_framebuffer_update() {
         std::memcpy(&height, &rect_header[6], sizeof(U16));
         std::memcpy(&encoding, &rect_header[8], sizeof(S32));
         
-        rect.x_position = from_network_u16(x_pos);
-        rect.y_position = from_network_u16(y_pos);
+        rect.xPosition = from_network_u16(x_pos);
+        rect.yPosition = from_network_u16(y_pos);
         rect.width = from_network_u16(width);
         rect.height = from_network_u16(height);
-        rect.encoding_type = from_network_s32(encoding);
+        rect.encodingType = from_network_s32(encoding);
         
         // Read pixel data based on encoding type
-        switch (static_cast<EncodingType>(rect.encoding_type)) {
+        switch (static_cast<EncodingType>(rect.encodingType)) {
             case EncodingType::Raw:
                 // Raw encoding: width * height * bytes_per_pixel
                 {
                     size_t pixel_data_size = rect.width * rect.height * 
-                                             (m_serverInit.pixel_format.bits_per_pixel / 8);
-                    rect.pixel_data = read_bytes(pixel_data_size);
+                                             (m_serverInit.pixelFormat.bitsPerPixel / 8);
+                    rect.pixelData = readBytes(pixel_data_size);
                 }
                 break;
 
             case EncodingType::CopyRect:
                 // CopyRect: 4 bytes (src_x and src_y)
-                rect.pixel_data = read_bytes(4);
+                rect.pixelData = readBytes(4);
                 break;
                 
             case EncodingType::RRE:
                 // RRE encoding: read num_subrects + background + subrects
                 {
-                    U8 bytes_per_pixel = m_serverInit.pixel_format.bits_per_pixel / 8;
+                    U8 bytes_per_pixel = m_serverInit.pixelFormat.bitsPerPixel / 8;
                     
                     // Read number of subrectangles (4 bytes)
-                    std::vector<U8> num_subrects_data = read_bytes(4);
+                    std::vector<U8> num_subrects_data = readBytes(4);
                     U32 num_subrects = (static_cast<U32>(num_subrects_data[0]) << 24) |
                                       (static_cast<U32>(num_subrects_data[1]) << 16) |
                                       (static_cast<U32>(num_subrects_data[2]) << 8) |
@@ -503,18 +503,18 @@ void Client::parse_framebuffer_update() {
                     size_t total_size = 4 + bytes_per_pixel + num_subrects * (bytes_per_pixel + 8);
                     
                     // Read remaining data (background + all subrects)
-                    std::vector<U8> remaining_data = read_bytes(total_size - 4);
+                    std::vector<U8> remaining_data = readBytes(total_size - 4);
                     
-                    // Combine into pixel_data
-                    rect.pixel_data = num_subrects_data;
-                    rect.pixel_data.insert(rect.pixel_data.end(), remaining_data.begin(), remaining_data.end());
+                    // Combine into pixelData
+                    rect.pixelData = num_subrects_data;
+                    rect.pixelData.insert(rect.pixelData.end(), remaining_data.begin(), remaining_data.end());
                 }
                 break;
                 
             case EncodingType::Hextile:
                 // Hextile encoding: read tile by tile
                 {
-                    U8 bytes_per_pixel = m_serverInit.pixel_format.bits_per_pixel / 8;
+                    U8 bytes_per_pixel = m_serverInit.pixelFormat.bitsPerPixel / 8;
                     
                     // Process tiles in left-to-right, top-to-bottom order
                     for (U16 tile_y = 0; tile_y < rect.height; tile_y += 16) {
@@ -523,40 +523,40 @@ void Client::parse_framebuffer_update() {
                             U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
-                            U8 subencoding = m_connection->receive_u8();
-                            rect.pixel_data.push_back(subencoding);
+                            U8 subencoding = m_connection->receiveU8();
+                            rect.pixelData.push_back(subencoding);
                             
                             if (subencoding & 1) {  // HEXTILE_RAW
                                 // Raw tile: read all pixels
                                 size_t raw_size = tile_width * tile_height * bytes_per_pixel;
-                                std::vector<U8> raw_data = read_bytes(raw_size);
-                                rect.pixel_data.insert(rect.pixel_data.end(), raw_data.begin(), raw_data.end());
+                                std::vector<U8> raw_data = readBytes(raw_size);
+                                rect.pixelData.insert(rect.pixelData.end(), raw_data.begin(), raw_data.end());
                             } else {
                                 // Encoded tile
                                 if (subencoding & 2) {  // HEXTILE_BACKGROUND_SPECIFIED
-                                    std::vector<U8> bg_data = read_bytes(bytes_per_pixel);
-                                    rect.pixel_data.insert(rect.pixel_data.end(), bg_data.begin(), bg_data.end());
+                                    std::vector<U8> bg_data = readBytes(bytes_per_pixel);
+                                    rect.pixelData.insert(rect.pixelData.end(), bg_data.begin(), bg_data.end());
                                 }
                                 
                                 if (subencoding & 4) {  // HEXTILE_FOREGROUND_SPECIFIED
-                                    std::vector<U8> fg_data = read_bytes(bytes_per_pixel);
-                                    rect.pixel_data.insert(rect.pixel_data.end(), fg_data.begin(), fg_data.end());
+                                    std::vector<U8> fg_data = readBytes(bytes_per_pixel);
+                                    rect.pixelData.insert(rect.pixelData.end(), fg_data.begin(), fg_data.end());
                                 }
                                 
                                 if (subencoding & 8) {  // HEXTILE_ANY_SUBRECTS
-                                    U8 num_subrects = m_connection->receive_u8();
-                                    rect.pixel_data.push_back(num_subrects);
+                                    U8 num_subrects = m_connection->receiveU8();
+                                    rect.pixelData.push_back(num_subrects);
                                     
                                     bool subrects_colored = (subencoding & 16) != 0;  // HEXTILE_SUBRECTS_COLORED
                                     
                                     for (U8 j = 0; j < num_subrects; ++j) {
                                         if (subrects_colored) {
-                                            std::vector<U8> pixel_data = read_bytes(bytes_per_pixel);
-                                            rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                                            std::vector<U8> pixelData = readBytes(bytes_per_pixel);
+                                            rect.pixelData.insert(rect.pixelData.end(), pixelData.begin(), pixelData.end());
                                         }
                                         // Read xy and wh (2 bytes)
-                                        std::vector<U8> subrect_data = read_bytes(2);
-                                        rect.pixel_data.insert(rect.pixel_data.end(), subrect_data.begin(), subrect_data.end());
+                                        std::vector<U8> subrect_data = readBytes(2);
+                                        rect.pixelData.insert(rect.pixelData.end(), subrect_data.begin(), subrect_data.end());
                                     }
                                 }
                             }
@@ -568,13 +568,13 @@ void Client::parse_framebuffer_update() {
             case EncodingType::TRLE:
                 // TRLE encoding: read tile by tile (16x16 tiles)
                 {
-                    U8 bytes_per_pixel = m_serverInit.pixel_format.bits_per_pixel / 8;
+                    U8 bytes_per_pixel = m_serverInit.pixelFormat.bitsPerPixel / 8;
                     
                     // Calculate bytes per CPIXEL (TRLE uses compact pixel representation)
                     U8 bytes_per_cpixel = bytes_per_pixel;
-                    if (m_serverInit.pixel_format.true_color_flag && 
-                        m_serverInit.pixel_format.bits_per_pixel == 32 && 
-                        m_serverInit.pixel_format.depth <= 24) {
+                    if (m_serverInit.pixelFormat.trueColorFlag && 
+                        m_serverInit.pixelFormat.bitsPerPixel == 32 && 
+                        m_serverInit.pixelFormat.depth <= 24) {
                         bytes_per_cpixel = 3;
                     }
                     
@@ -585,57 +585,57 @@ void Client::parse_framebuffer_update() {
                             U16 tile_height = (16 < rect.height - tile_y) ? 16 : (rect.height - tile_y);
                             
                             // Read subencoding byte
-                            U8 subencoding = m_connection->receive_u8();
-                            rect.pixel_data.push_back(subencoding);
+                            U8 subencoding = m_connection->receiveU8();
+                            rect.pixelData.push_back(subencoding);
                             
                             if (subencoding == 0) {
                                 // Raw tile
                                 size_t raw_size = tile_width * tile_height * bytes_per_cpixel;
-                                std::vector<U8> raw_data = read_bytes(raw_size);
-                                rect.pixel_data.insert(rect.pixel_data.end(), raw_data.begin(), raw_data.end());
+                                std::vector<U8> raw_data = readBytes(raw_size);
+                                rect.pixelData.insert(rect.pixelData.end(), raw_data.begin(), raw_data.end());
                             } else if (subencoding == 1) {
                                 // Solid tile
-                                std::vector<U8> pixel_data = read_bytes(bytes_per_cpixel);
-                                rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                                std::vector<U8> pixelData = readBytes(bytes_per_cpixel);
+                                rect.pixelData.insert(rect.pixelData.end(), pixelData.begin(), pixelData.end());
                             } else if (subencoding >= 2 && subencoding <= 16) {
                                 // Packed palette
                                 U8 palette_size = subencoding;
-                                std::vector<U8> palette_data = read_bytes(palette_size * bytes_per_cpixel);
-                                rect.pixel_data.insert(rect.pixel_data.end(), palette_data.begin(), palette_data.end());
+                                std::vector<U8> palette_data = readBytes(palette_size * bytes_per_cpixel);
+                                rect.pixelData.insert(rect.pixelData.end(), palette_data.begin(), palette_data.end());
                                 
                                 // Read packed pixels
-                                size_t bits_per_pixel = (palette_size <= 2) ? 1 : ((palette_size <= 4) ? 2 : 4);
-                                size_t packed_bytes = ((tile_width * tile_height * bits_per_pixel) + 7) / 8;
-                                std::vector<U8> packed_data = read_bytes(packed_bytes);
-                                rect.pixel_data.insert(rect.pixel_data.end(), packed_data.begin(), packed_data.end());
+                                size_t bitsPerPixel = (palette_size <= 2) ? 1 : ((palette_size <= 4) ? 2 : 4);
+                                size_t packed_bytes = ((tile_width * tile_height * bitsPerPixel) + 7) / 8;
+                                std::vector<U8> packed_data = readBytes(packed_bytes);
+                                rect.pixelData.insert(rect.pixelData.end(), packed_data.begin(), packed_data.end());
                             } else if (subencoding == 128) {
                                 // RLE
                                 size_t pixels_remaining = tile_width * tile_height;
                                 while (pixels_remaining > 0) {
-                                    std::vector<U8> pixel_data = read_bytes(bytes_per_cpixel);
-                                    rect.pixel_data.insert(rect.pixel_data.end(), pixel_data.begin(), pixel_data.end());
+                                    std::vector<U8> pixelData = readBytes(bytes_per_cpixel);
+                                    rect.pixelData.insert(rect.pixelData.end(), pixelData.begin(), pixelData.end());
                                     
-                                    U8 run_length = m_connection->receive_u8();
-                                    rect.pixel_data.push_back(run_length);
+                                    U8 run_length = m_connection->receiveU8();
+                                    rect.pixelData.push_back(run_length);
                                     
                                     pixels_remaining -= (run_length + 1);
                                 }
                             } else if (subencoding >= 130) {
                                 // Palette RLE
                                 U8 palette_size = subencoding - 128;
-                                std::vector<U8> palette_data = read_bytes(palette_size * bytes_per_cpixel);
-                                rect.pixel_data.insert(rect.pixel_data.end(), palette_data.begin(), palette_data.end());
+                                std::vector<U8> palette_data = readBytes(palette_size * bytes_per_cpixel);
+                                rect.pixelData.insert(rect.pixelData.end(), palette_data.begin(), palette_data.end());
                                 
                                 size_t pixels_remaining = tile_width * tile_height;
                                 while (pixels_remaining > 0) {
-                                    U8 index_and_run = m_connection->receive_u8();
-                                    rect.pixel_data.push_back(index_and_run);
+                                    U8 index_and_run = m_connection->receiveU8();
+                                    rect.pixelData.push_back(index_and_run);
                                     
                                     U8 palette_index = index_and_run & 127;
                                     if (index_and_run & 128) {
                                         // Run follows
-                                        U8 run_length = m_connection->receive_u8();
-                                        rect.pixel_data.push_back(run_length);
+                                        U8 run_length = m_connection->receiveU8();
+                                        rect.pixelData.push_back(run_length);
                                         pixels_remaining -= (run_length + 1);
                                     } else {
                                         pixels_remaining -= 1;
@@ -651,18 +651,18 @@ void Client::parse_framebuffer_update() {
                 // ZRLE encoding: read length field, then decompress using persistent stream
                 {
                     // Read length (4 bytes, big-endian)
-                    std::vector<U8> length_data = read_bytes(4);
+                    std::vector<U8> length_data = readBytes(4);
                     U32 compressed_length = (static_cast<U32>(length_data[0]) << 24) |
                                            (static_cast<U32>(length_data[1]) << 16) |
                                            (static_cast<U32>(length_data[2]) << 8) |
                                            static_cast<U32>(length_data[3]);
 
                     // Read compressed data
-                    std::vector<U8> compressed_data = read_bytes(compressed_length);
+                    std::vector<U8> compressed_data = readBytes(compressed_length);
 
                     // Decompress using persistent stream and store uncompressed tile data
                     size_t estimated_size = static_cast<size_t>(rect.width) * rect.height * 8 + 10000;
-                    rect.pixel_data = decompress_zrle(compressed_data.data(), compressed_length, estimated_size);
+                    rect.pixelData = decompressZrle(compressed_data.data(), compressed_length, estimated_size);
                 }
                 break;
 
@@ -671,17 +671,17 @@ void Client::parse_framebuffer_update() {
                 // Pixel data: width * height * bytes_per_pixel
                 // Bitmask: floor((width + 7) / 8) * height
                 {
-                    U8 bytes_per_pixel = m_serverInit.pixel_format.bits_per_pixel / 8;
+                    U8 bytes_per_pixel = m_serverInit.pixelFormat.bitsPerPixel / 8;
 
                     size_t pixel_data_size  = rect.width * rect.height * bytes_per_pixel +
                                  ((rect.width + 7) / 8) * rect.height;
-                    rect.pixel_data = read_bytes(pixel_data_size);
+                    rect.pixelData = readBytes(pixel_data_size);
                 }
                 break;
 
             case EncodingType::DesktopSizePseudo:
                 // DesktopSize has no data
-                rect.pixel_data.clear();
+                rect.pixelData.clear();
                 break;
 
             // Note: RRE, Hextile, TRLE, ZRLE are fully implemented!
@@ -692,37 +692,37 @@ void Client::parse_framebuffer_update() {
                 // CRITICAL: If server sends an encoding we don't support, we cannot
                 // determine how many bytes to read, causing all future messages to fail.
                 // Solution: Only advertise encodings we can actually decode in SetEncodings.
-                if (m_callbacks.on_error) {
-                    m_callbacks.on_error("Unsupported encoding type: " + std::to_string(rect.encoding_type));
+                if (m_callbacks.onError) {
+                    m_callbacks.onError("Unsupported encoding type: " + std::to_string(rect.encodingType));
                 }
                 break;
         }
 
         // Decode pixel data using EncodingManager
         // Pseudo-encodings (negative encoding types) and CopyRect don't produce pixels
-        if (rect.encoding_type >= 0 && !rect.pixel_data.empty()) {
-            EncodingType enc_type = static_cast<EncodingType>(rect.encoding_type);
+        if (rect.encodingType >= 0 && !rect.pixelData.empty()) {
+            EncodingType enc_type = static_cast<EncodingType>(rect.encodingType);
 
             // Skip encodings that don't produce decoded pixels
             if (enc_type != EncodingType::CopyRect) {
                 try {
                     EncodingManager& manager = EncodingManager::instance();
-                    if (manager.is_supported(enc_type) && !manager.is_pseudo_encoding(enc_type)) {
-                        rect.decoded_pixels = manager.decode(rect.pixel_data, rect.width, rect.height,
-                                                            m_serverInit.pixel_format, enc_type);
+                    if (manager.isSupported(enc_type) && !manager.isPseudoEncoding(enc_type)) {
+                        rect.decodedPixels = manager.decode(rect.pixelData, rect.width, rect.height,
+                                                            m_serverInit.pixelFormat, enc_type);
 
                         // Check if decoding actually produced pixels (some decoders return empty on error)
-                        if (rect.decoded_pixels.empty() && m_callbacks.on_error) {
-                            m_callbacks.on_error(std::string("Encoding ") + std::to_string(rect.encoding_type) +
+                        if (rect.decodedPixels.empty() && m_callbacks.onError) {
+                            m_callbacks.onError(std::string("Encoding ") + std::to_string(rect.encodingType) +
                                               " decoder returned empty pixels (size=" +
                                               std::to_string(rect.width) + "x" + std::to_string(rect.height) +
-                                              ", data=" + std::to_string(rect.pixel_data.size()) + " bytes)");
+                                              ", data=" + std::to_string(rect.pixelData.size()) + " bytes)");
                         }
                     }
                 } catch (const std::exception& e) {
-                    if (m_callbacks.on_error) {
-                        m_callbacks.on_error(std::string("Failed to decode encoding ") +
-                                          std::to_string(rect.encoding_type) + ": " + e.what());
+                    if (m_callbacks.onError) {
+                        m_callbacks.onError(std::string("Failed to decode encoding ") +
+                                          std::to_string(rect.encodingType) + ": " + e.what());
                     }
                 }
             }
@@ -732,14 +732,14 @@ void Client::parse_framebuffer_update() {
     }
     
     // Callback
-    if (m_callbacks.on_framebuffer_update) {
-        m_callbacks.on_framebuffer_update(msg);
+    if (m_callbacks.onFramebufferUpdate) {
+        m_callbacks.onFramebufferUpdate(msg);
     }
 }
 
-void Client::parse_set_color_map_entries() {
+void Client::parseSetColorMapEntries() {
     // Read padding (1 byte), first_color (2 bytes), number_of_colors (2 bytes)
-    std::vector<U8> header = read_bytes(5);
+    std::vector<U8> header = readBytes(5);
     
     U16 first_color, num_colors;
     std::memcpy(&first_color, &header[1], sizeof(U16));
@@ -749,11 +749,11 @@ void Client::parse_set_color_map_entries() {
     num_colors = from_network_u16(num_colors);
     
     SetColorMapEntriesMsg msg;
-    msg.first_color = first_color;
+    msg.firstColor = first_color;
     
     // Read color entries
     for (U16 i = 0; i < num_colors; ++i) {
-        std::vector<U8> color_data = read_bytes(RGBColor::SIZE);
+        std::vector<U8> color_data = readBytes(RGBColor::SIZE);
         
         RGBColor color;
         U16 red, green, blue;
@@ -770,37 +770,37 @@ void Client::parse_set_color_map_entries() {
     }
     
     // Callback
-    if (m_callbacks.on_color_map_entries) {
-        m_callbacks.on_color_map_entries(msg);
+    if (m_callbacks.onColorMapEntries) {
+        m_callbacks.onColorMapEntries(msg);
     }
 }
 
-void Client::parse_bell() {
+void Client::parseBell() {
     // Bell message has no additional data
-    if (m_callbacks.on_bell) {
-        m_callbacks.on_bell();
+    if (m_callbacks.onBell) {
+        m_callbacks.onBell();
     }
 }
 
-void Client::parse_server_cut_text() {
+void Client::parseServerCutText() {
     // Read padding (3 bytes) and length (4 bytes)
-    std::vector<U8> header = read_bytes(7);
+    std::vector<U8> header = readBytes(7);
     
     U32 length;
     std::memcpy(&length, &header[3], sizeof(U32));
     length = from_network_u32(length);
     
     // Read text
-    std::vector<U8> text_data = read_bytes(length);
+    std::vector<U8> text_data = readBytes(length);
     std::string text(reinterpret_cast<const char*>(text_data.data()), length);
     
     // Callback
-    if (m_callbacks.on_server_cut_text) {
-        m_callbacks.on_server_cut_text(text);
+    if (m_callbacks.onServerCutText) {
+        m_callbacks.onServerCutText(text);
     }
 }
 
-std::vector<U8> Client::read_bytes(size_t count) {
+std::vector<U8> Client::readBytes(size_t count) {
     std::vector<U8> buffer(count);
     m_connection->receive(buffer.data(), count);
     return buffer;

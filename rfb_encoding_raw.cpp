@@ -90,7 +90,7 @@ namespace {
     }
 }
 
-std::vector<U8> encode_raw(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U8> encodeRaw(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
     U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
@@ -109,7 +109,7 @@ std::vector<U8> encode_raw(const std::vector<U32>& pixels, U16 width, U16 height
     return buffer;
 }
 
-std::vector<U32> decode_raw(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U32> decodeRaw(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
     U8 bytes_per_pixel = format.bitsPerPixel / 8;
     

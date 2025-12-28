@@ -4,7 +4,16 @@ module(
 )
 
 # Platform support for conditional compilation
-bazel_dep(name = "platforms", version = "0.0.10")
+bazel_dep(name = "platforms", version = "1.0.0")
+
+# C++ rules (explicitly specified to avoid transitive dependency issues)
+bazel_dep(name = "rules_cc", version = "0.2.8")
+
+# Override rules_cc to use a working version structure
+single_version_override(
+    module_name = "rules_cc",
+    version = "0.0.17",
+)
 
 # OpenSSL for secure connections
 bazel_dep(name = "openssl", version = "3.5.4.bcr.0")

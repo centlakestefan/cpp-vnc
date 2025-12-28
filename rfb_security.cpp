@@ -8,21 +8,21 @@ namespace rfb {
 
 // SecurityNone implementation
 
-SecurityType SecurityNone::get_type() const {
+SecurityType SecurityNone::getType() const {
     return SecurityType::None;
 }
 
-std::vector<U8> SecurityNone::generate_challenge() {
+std::vector<U8> SecurityNone::generateChallenge() {
     // None security type requires no challenge
     return std::vector<U8>();
 }
 
-bool SecurityNone::verify_response(const std::vector<U8>& response) {
+bool SecurityNone::verifyResponse(const std::vector<U8>& response) {
     // None security type always succeeds
     return true;
 }
 
-std::vector<U8> SecurityNone::process_challenge(const std::vector<U8>& challenge) {
+std::vector<U8> SecurityNone::processChallenge(const std::vector<U8>& challenge) {
     // None security type requires no response
     return std::vector<U8>();
 }
@@ -30,47 +30,47 @@ std::vector<U8> SecurityNone::process_challenge(const std::vector<U8>& challenge
 // SecurityVNCAuth implementation
 
 SecurityVNCAuth::SecurityVNCAuth(const std::string& password)
-    : password_(password), is_client_(false) {
+    : m_password(password), m_isClient(false) {
 }
 
 SecurityVNCAuth::SecurityVNCAuth(const std::string& password, bool is_client)
-    : password_(password), is_client_(is_client) {
+    : m_password(password), m_isClient(is_client) {
 }
 
-SecurityType SecurityVNCAuth::get_type() const {
+SecurityType SecurityVNCAuth::getType() const {
     return SecurityType::VNCAuthentication;
 }
 
-std::vector<U8> SecurityVNCAuth::generate_challenge() {
+std::vector<U8> SecurityVNCAuth::generateChallenge() {
     // Generate cryptographically secure random 16-byte challenge using OpenSSL
-    challenge_.resize(16);
+    m_challenge.resize(16);
 
-    if (RAND_bytes(challenge_.data(), static_cast<int>(challenge_.size())) != 1) {
+    if (RAND_bytes(m_challenge.data(), static_cast<int>(m_challenge.size())) != 1) {
         throw std::runtime_error("Failed to generate secure random challenge");
     }
 
-    return challenge_;
+    return m_challenge;
 }
 
-bool SecurityVNCAuth::verify_response(const std::vector<U8>& response) {
+bool SecurityVNCAuth::verifyResponse(const std::vector<U8>& response) {
     if (response.size() != 16) {
         return false;
     }
     
     // Encrypt the challenge with our password to get expected response
-    std::vector<U8> expected = des_encrypt(challenge_, password_);
+    std::vector<U8> expected = desEncrypt(m_challenge, m_password);
     
     // Compare response with expected
     return response == expected;
 }
 
-std::vector<U8> SecurityVNCAuth::process_challenge(const std::vector<U8>& challenge) {
+std::vector<U8> SecurityVNCAuth::processChallenge(const std::vector<U8>& challenge) {
     if (challenge.size() != 16) {
         throw std::runtime_error("Invalid challenge size");
     }
     
     // Encrypt the challenge with password
-    return des_encrypt(challenge, password_);
+    return desEncrypt(challenge, m_password);
 }
 
 // DES encryption implementation
@@ -109,7 +109,7 @@ namespace {
     }
 }
 
-std::vector<U8> SecurityVNCAuth::des_encrypt(const std::vector<U8>& data, const std::string& key) {
+std::vector<U8> SecurityVNCAuth::desEncrypt(const std::vector<U8>& data, const std::string& key) {
     // Prepare key: truncate to 8 chars or pad with nulls
     U8 des_key[8] = {0};
     size_t key_len = key.length() > 8 ? 8 : key.length();
@@ -129,7 +129,7 @@ std::vector<U8> SecurityVNCAuth::des_encrypt(const std::vector<U8>& data, const 
 
 // Factory function
 
-std::unique_ptr<SecurityHandler> create_security_handler(SecurityType type, const std::string& password) {
+std::unique_ptr<SecurityHandler> createSecurityHandler(SecurityType type, const std::string& password) {
     switch (type) {
         case SecurityType::None:
             return std::make_unique<SecurityNone>();

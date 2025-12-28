@@ -55,7 +55,7 @@ void TCPTransport::connect(const std::string& host, U16 port) {
     }
 
     // Disable Nagle's algorithm for low latency
-    set_socket_option(IPPROTO_TCP, TCP_NODELAY, 1);
+    setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1);
 
     // Resolve hostname
     struct addrinfo hints{}, *result = nullptr;
@@ -93,19 +93,19 @@ void TCPTransport::connect(const std::string& host, U16 port) {
 }
 
 void TCPTransport::listen(U16 port, int backlog) {
-    if (state_ != ConnectionState::Disconnected) {
+    if (m_state != ConnectionState::Disconnected) {
         throw ConnectionException("Connection already established");
     }
 
     // Create socket
-    socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == kInvalidSocket) {
-        state_ = ConnectionState::Error;
+    m_socketFd = socket(AF_INET, SOCK_STREAM, 0);
+    if (m_socketFd == kInvalidSocket) {
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to create socket: " + std::string(get_error_string()));
     }
 
     // Allow address reuse
-    set_socket_option(SOL_SOCKET, SO_REUSEADDR, 1);
+    setSocketOption(SOL_SOCKET, SO_REUSEADDR, 1);
 
     // Bind to port
     struct sockaddr_in server_addr{};
@@ -113,31 +113,31 @@ void TCPTransport::listen(U16 port, int backlog) {
     server_addr.sin_addr.s_addr = INADDR_ANY;
     server_addr.sin_port = htons(port);
 
-    if (bind(socket_fd_, reinterpret_cast<struct sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = ConnectionState::Error;
+    if (bind(m_socketFd, reinterpret_cast<struct sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to bind to port: " + std::string(get_error_string()));
     }
 
     // Listen for connections
-    if (::listen(socket_fd_, backlog) < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = ConnectionState::Error;
+    if (::listen(m_socketFd, backlog) < 0) {
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = ConnectionState::Error;
         throw ConnectionException("Failed to listen: " + std::string(get_error_string()));
     }
 
-    state_ = ConnectionState::Connected;
+    m_state = ConnectionState::Connected;
 }
 
 std::unique_ptr<Transport> TCPTransport::accept() {
-    throw_if_not_connected();
+    throwIfNotConnected();
 
     struct sockaddr_in client_addr{};
     socklen_t client_len = sizeof(client_addr);
 
-    socket_t client_fd = ::accept(socket_fd_, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
+    socket_t client_fd = ::accept(m_socketFd, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
     if (client_fd == kInvalidSocket) {
         throw ConnectionException("Failed to accept connection: " + std::string(get_error_string()));
     }
@@ -159,157 +159,157 @@ std::unique_ptr<Transport> TCPTransport::accept() {
 }
 
 void TCPTransport::close() {
-    if (socket_fd_ != kInvalidSocket) {
+    if (m_socketFd != kInvalidSocket) {
         // Graceful shutdown: signal we're done sending/receiving
         // This allows the other side to finish processing and close cleanly
-        shutdown(socket_fd_, SHUT_RDWR);
+        shutdown(m_socketFd, SHUT_RDWR);
 
         // Close the socket
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
     }
-    state_ = ConnectionState::Disconnected;
-    peer_addr_.clear();
+    m_state = ConnectionState::Disconnected;
+    m_peerAddr.clear();
 }
 
-std::string TCPTransport::peer_address() const {
-    return peer_addr_;
+std::string TCPTransport::peerAddress() const {
+    return m_peerAddr;
 }
 
-void TCPTransport::set_blocking(bool blocking) {
-    throw_if_not_connected();
+void TCPTransport::setBlocking(bool blocking) {
+    throwIfNotConnected();
 
 #ifdef _WIN32
-    if (platform_ioctlsocket(socket_fd_, blocking) != 0) {
+    if (platform_ioctlsocket(m_socketFd, blocking) != 0) {
         throw ConnectionException("Failed to set socket blocking mode: " + std::string(get_error_string()));
     }
 #else
-    if (platform_fcntl_setfl(socket_fd_, blocking) < 0) {
+    if (platform_fcntl_setfl(m_socketFd, blocking) < 0) {
         throw ConnectionException("Failed to set socket flags: " + std::string(get_error_string()));
     }
 #endif
 
-    blocking_ = blocking;
+    m_blocking = blocking;
 }
 
 void TCPTransport::send(const Buffer& buffer) {
-    send(buffer.raw_data(), buffer.size());
+    send(buffer.rawData(), buffer.size());
 }
 
 void TCPTransport::send(const U8* data, size_t size) {
-    throw_if_not_connected();
+    throwIfNotConnected();
 
     size_t total_sent = 0;
     while (total_sent < size) {
-        auto sent = platform_send(socket_fd_, data + total_sent, size - total_sent);
+        auto sent = platform_send(m_socketFd, data + total_sent, size - total_sent);
         if (sent < 0) {
             if (is_eintr()) {
                 continue; // Interrupted, retry
             }
             if (is_ewouldblock()) {
-                if (!blocking_) {
+                if (!m_blocking) {
                     throw ConnectionException("Would block on non-blocking socket");
                 }
                 continue; // Should not happen in blocking mode, but retry anyway
             }
-            state_ = ConnectionState::Error;
+            m_state = ConnectionState::Error;
             throw ConnectionException("Failed to send data: " + std::string(get_error_string()));
         }
         total_sent += sent;
     }
 }
 
-void TCPTransport::send_u8(U8 value) {
+void TCPTransport::sendU8(U8 value) {
     Buffer buf;
-    buf.write_u8(value);
+    buf.writeU8(value);
     send(buf);
 }
 
-void TCPTransport::send_u16(U16 value) {
+void TCPTransport::sendU16(U16 value) {
     Buffer buf;
-    buf.write_u16(value);
+    buf.writeU16(value);
     send(buf);
 }
 
-void TCPTransport::send_u32(U32 value) {
+void TCPTransport::sendU32(U32 value) {
     Buffer buf;
-    buf.write_u32(value);
+    buf.writeU32(value);
     send(buf);
 }
 
-void TCPTransport::send_s32(S32 value) {
+void TCPTransport::sendS32(S32 value) {
     Buffer buf;
-    buf.write_s32(value);
+    buf.writeS32(value);
     send(buf);
 }
 
 void TCPTransport::receive(Buffer& buffer, size_t size) {
     buffer.resize(size);
-    receive(buffer.raw_data(), size);
+    receive(buffer.rawData(), size);
 }
 
 void TCPTransport::receive(U8* data, size_t size) {
-    throw_if_not_connected();
+    throwIfNotConnected();
 
     size_t total_received = 0;
     while (total_received < size) {
-        auto received = platform_recv(socket_fd_, data + total_received, size - total_received);
+        auto received = platform_recv(m_socketFd, data + total_received, size - total_received);
         if (received < 0) {
             if (is_eintr()) {
                 continue; // Interrupted, retry
             }
             if (is_ewouldblock()) {
-                if (!blocking_) {
+                if (!m_blocking) {
                     throw ConnectionException("Would block on non-blocking socket");
                 }
                 continue; // Should not happen in blocking mode, but retry anyway
             }
-            state_ = ConnectionState::Error;
+            m_state = ConnectionState::Error;
             throw ConnectionException("Failed to receive data: " + std::string(get_error_string()));
         }
         if (received == 0) {
-            state_ = ConnectionState::Disconnected;
+            m_state = ConnectionState::Disconnected;
             throw ConnectionException("Connection closed by peer");
         }
         total_received += received;
     }
 }
 
-U8 TCPTransport::receive_u8() {
+U8 TCPTransport::receiveU8() {
     Buffer buf;
     receive(buf, sizeof(U8));
     buf.reset();
-    return buf.read_u8();
+    return buf.readU8();
 }
 
-U16 TCPTransport::receive_u16() {
+U16 TCPTransport::receiveU16() {
     Buffer buf;
     receive(buf, sizeof(U16));
     buf.reset();
-    return buf.read_u16();
+    return buf.readU16();
 }
 
-U32 TCPTransport::receive_u32() {
+U32 TCPTransport::receiveU32() {
     Buffer buf;
     receive(buf, sizeof(U32));
     buf.reset();
-    return buf.read_u32();
+    return buf.readU32();
 }
 
-S32 TCPTransport::receive_s32() {
+S32 TCPTransport::receiveS32() {
     Buffer buf;
     receive(buf, sizeof(S32));
     buf.reset();
-    return buf.read_s32();
+    return buf.readS32();
 }
 
-bool TCPTransport::has_data_available(int timeout_ms) const {
-    if (!is_connected()) {
+bool TCPTransport::hasDataAvailable(int timeout_ms) const {
+    if (!isConnected()) {
         return false;
     }
 
     struct pollfd pfd{};
-    pfd.fd = socket_fd_;
+    pfd.fd = m_socketFd;
     pfd.events = POLLIN;
 
     int result = poll(&pfd, 1, timeout_ms);
@@ -323,14 +323,14 @@ bool TCPTransport::has_data_available(int timeout_ms) const {
     return result > 0 && (pfd.revents & POLLIN);
 }
 
-void TCPTransport::throw_if_not_connected() const {
-    if (state_ != ConnectionState::Connected) {
+void TCPTransport::throwIfNotConnected() const {
+    if (m_state != ConnectionState::Connected) {
         throw ConnectionException("Socket is not connected");
     }
 }
 
-void TCPTransport::set_socket_option(int level, int optname, int value) {
-    if (platform_setsockopt(socket_fd_, level, optname, &value) < 0) {
+void TCPTransport::setSocketOption(int level, int optname, int value) {
+    if (platform_setsockopt(m_socketFd, level, optname, &value) < 0) {
         throw ConnectionException("Failed to set socket option: " + std::string(get_error_string()));
     }
 }

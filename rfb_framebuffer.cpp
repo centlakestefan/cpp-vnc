@@ -50,46 +50,46 @@ void Framebuffer::initialize(U16 width, U16 height, const PixelFormat& format) {
     m_dirtyRegions.clear();
 }
 
-void Framebuffer::check_bounds(U16 x, U16 y) const {
-    if (x >= width_ || y >= height_) {
+void Framebuffer::checkBounds(U16 x, U16 y) const {
+    if (x >= m_width || y >= m_height) {
         throw std::out_of_range("Pixel coordinates out of bounds");
     }
 }
 
-void Framebuffer::check_rectangle_bounds(U16 x, U16 y, U16 w, U16 h) const {
-    if (x + w > width_ || y + h > height_) {
+void Framebuffer::checkRectangleBounds(U16 x, U16 y, U16 w, U16 h) const {
+    if (x + w > m_width || y + h > m_height) {
         throw std::out_of_range("Rectangle out of bounds");
     }
 }
 
-U32 Framebuffer::get_pixel(U16 x, U16 y) const {
-    check_bounds(x, y);
-    return pixels_[pixel_index(x, y)];
+U32 Framebuffer::getPixel(U16 x, U16 y) const {
+    checkBounds(x, y);
+    return m_pixels[pixelIndex(x, y)];
 }
 
-void Framebuffer::set_pixel(U16 x, U16 y, U32 pixel) {
-    check_bounds(x, y);
-    pixels_[pixel_index(x, y)] = pixel;
+void Framebuffer::setPixel(U16 x, U16 y, U32 pixel) {
+    checkBounds(x, y);
+    m_pixels[pixelIndex(x, y)] = pixel;
 }
 
-std::vector<U32> Framebuffer::get_rectangle(U16 x, U16 y, U16 w, U16 h) const {
-    check_rectangle_bounds(x, y, w, h);
+std::vector<U32> Framebuffer::getRectangle(U16 x, U16 y, U16 w, U16 h) const {
+    checkRectangleBounds(x, y, w, h);
     
     std::vector<U32> result;
     result.reserve(static_cast<size_t>(w) * h);
     
     for (U16 row = 0; row < h; ++row) {
-        size_t start_idx = pixel_index(x, y + row);
+        size_t start_idx = pixelIndex(x, y + row);
         result.insert(result.end(), 
-                     pixels_.begin() + start_idx, 
-                     pixels_.begin() + start_idx + w);
+                     m_pixels.begin() + start_idx, 
+                     m_pixels.begin() + start_idx + w);
     }
     
     return result;
 }
 
-void Framebuffer::set_rectangle(U16 x, U16 y, U16 w, U16 h, const std::vector<U32>& pixels) {
-    check_rectangle_bounds(x, y, w, h);
+void Framebuffer::setRectangle(U16 x, U16 y, U16 w, U16 h, const std::vector<U32>& pixels) {
+    checkRectangleBounds(x, y, w, h);
     
     if (pixels.size() != static_cast<size_t>(w) * h) {
         throw std::invalid_argument("Pixel data size does not match rectangle dimensions");
@@ -97,68 +97,68 @@ void Framebuffer::set_rectangle(U16 x, U16 y, U16 w, U16 h, const std::vector<U3
     
     size_t src_idx = 0;
     for (U16 row = 0; row < h; ++row) {
-        size_t dst_idx = pixel_index(x, y + row);
+        size_t dst_idx = pixelIndex(x, y + row);
         std::copy(pixels.begin() + src_idx, 
                  pixels.begin() + src_idx + w,
-                 pixels_.begin() + dst_idx);
+                 m_pixels.begin() + dst_idx);
         src_idx += w;
     }
 }
 
-void Framebuffer::copy_rectangle(U16 src_x, U16 src_y, U16 dst_x, U16 dst_y, U16 w, U16 h) {
-    check_rectangle_bounds(src_x, src_y, w, h);
-    check_rectangle_bounds(dst_x, dst_y, w, h);
+void Framebuffer::copyRectangle(U16 src_x, U16 src_y, U16 dst_x, U16 dst_y, U16 w, U16 h) {
+    checkRectangleBounds(src_x, src_y, w, h);
+    checkRectangleBounds(dst_x, dst_y, w, h);
     
     // Get source pixels first to handle overlapping regions
-    std::vector<U32> temp = get_rectangle(src_x, src_y, w, h);
-    set_rectangle(dst_x, dst_y, w, h, temp);
+    std::vector<U32> temp = getRectangle(src_x, src_y, w, h);
+    setRectangle(dst_x, dst_y, w, h, temp);
 }
 
-void Framebuffer::fill_rectangle(U16 x, U16 y, U16 w, U16 h, U32 color) {
-    check_rectangle_bounds(x, y, w, h);
+void Framebuffer::fillRectangle(U16 x, U16 y, U16 w, U16 h, U32 color) {
+    checkRectangleBounds(x, y, w, h);
     
     for (U16 row = 0; row < h; ++row) {
-        size_t start_idx = pixel_index(x, y + row);
-        std::fill(pixels_.begin() + start_idx,
-                 pixels_.begin() + start_idx + w,
+        size_t start_idx = pixelIndex(x, y + row);
+        std::fill(m_pixels.begin() + start_idx,
+                 m_pixels.begin() + start_idx + w,
                  color);
     }
 }
 
-void Framebuffer::mark_dirty(U16 x, U16 y, U16 w, U16 h) {
-    mark_dirty(Rectangle(x, y, w, h));
+void Framebuffer::markDirty(U16 x, U16 y, U16 w, U16 h) {
+    markDirty(Rectangle(x, y, w, h));
 }
 
-void Framebuffer::mark_dirty(const Rectangle& rect) {
+void Framebuffer::markDirty(const Rectangle& rect) {
     // Validate rectangle
-    if (rect.x + rect.width > width_ || rect.y + rect.height > height_) {
+    if (rect.x + rect.width > m_width || rect.y + rect.height > m_height) {
         throw std::out_of_range("Dirty region out of bounds");
     }
     
     // Simple implementation: just add the rectangle
     // A more sophisticated implementation could merge overlapping rectangles
-    dirty_regions_.insert(rect);
+    m_dirtyRegions.insert(rect);
 }
 
-void Framebuffer::mark_all_dirty() {
-    dirty_regions_.clear();
-    dirty_regions_.insert(Rectangle(0, 0, width_, height_));
+void Framebuffer::markAllDirty() {
+    m_dirtyRegions.clear();
+    m_dirtyRegions.insert(Rectangle(0, 0, m_width, m_height));
 }
 
-void Framebuffer::clear_dirty_regions() {
-    dirty_regions_.clear();
+void Framebuffer::clearDirtyRegions() {
+    m_dirtyRegions.clear();
 }
 
 void Framebuffer::clear(U32 color) {
-    std::fill(pixels_.begin(), pixels_.end(), color);
+    std::fill(m_pixels.begin(), m_pixels.end(), color);
 }
 
 void Framebuffer::resize(U16 new_width, U16 new_height) {
-    width_ = new_width;
-    height_ = new_height;
-    pixels_.clear();
-    pixels_.resize(static_cast<size_t>(width_) * height_, 0);
-    dirty_regions_.clear();
+    m_width = new_width;
+    m_height = new_height;
+    m_pixels.clear();
+    m_pixels.resize(static_cast<size_t>(m_width) * m_height, 0);
+    m_dirtyRegions.clear();
 }
 
 }

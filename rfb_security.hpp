@@ -52,9 +52,9 @@ public:
     std::vector<U8> processChallenge(const std::vector<U8>& challenge) override;
     
 private:
-    std::string password_;
-    std::vector<U8> challenge_;
-    bool is_client_;
+    std::string m_password;
+    std::vector<U8> m_challenge;
+    bool m_isClient;
     
     // DES encryption function
     // Encrypts challenge with password

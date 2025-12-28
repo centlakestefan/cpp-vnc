@@ -2,7 +2,7 @@
 
 namespace rfb {
 
-std::vector<U8> encode_copyrect(U16 src_x, U16 src_y) {
+std::vector<U8> encodeCopyrect(U16 src_x, U16 src_y) {
     // CopyRect encoding consists of 4 bytes: src_x (2 bytes) + src_y (2 bytes)
     std::vector<U8> buffer(4);
     
@@ -17,7 +17,7 @@ std::vector<U8> encode_copyrect(U16 src_x, U16 src_y) {
     return buffer;
 }
 
-void decode_copyrect(const std::vector<U8>& data, U16& src_x, U16& src_y) {
+void decodeCopyrect(const std::vector<U8>& data, U16& src_x, U16& src_y) {
     // CopyRect encoding consists of 4 bytes: src_x (2 bytes) + src_y (2 bytes)
     // Decode src_x from big-endian U16
     src_x = (static_cast<U16>(data[0]) << 8) | static_cast<U16>(data[1]);

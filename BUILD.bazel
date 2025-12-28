@@ -85,7 +85,6 @@ cc_library(
     deps = [
         ":rfb_pixel_format",
         "@zlib",
-        ":rfb_encoding_manager",
         ":rfb_framebuffer",
     ],
 )
@@ -123,14 +122,14 @@ cc_library(
 
 cc_library(
     name = "rfb_transport",
-    hdrs = ["rfb_transport.hpp"],
+    hdrs = ["rfb_transport.hpp","rfb_platform.hpp"],
     deps = [":rfb_buffer"],
 )
 
 cc_library(
     name = "rfb_connection",
     srcs = ["rfb_connection.cpp"],
-    hdrs = ["rfb_connection.hpp"],
+    hdrs = ["rfb_connection.hpp","rfb_platform_impl.hpp"],
     deps = [
         ":rfb_buffer",
         ":rfb_transport",
@@ -140,7 +139,7 @@ cc_library(
 cc_library(
     name = "rfb_websocket",
     srcs = ["rfb_websocket.cpp"],
-    hdrs = ["rfb_websocket.hpp"],
+    hdrs = ["rfb_websocket.hpp","rfb_platform_impl.hpp"],
     deps = [
         ":rfb_buffer",
         ":rfb_transport",

@@ -40,16 +40,16 @@ std::vector<U8> serialize(const SetPixelFormatMsg& msg) {
     buffer[offset++] = msg.pixelFormat.bigEndianFlag;
     buffer[offset++] = msg.pixelFormat.trueColorFlag;
     
-    U16 red_max = to_network_u16(msg.pixelFormat.redMax);
-    std::memcpy(&buffer[offset], &red_max, sizeof(U16));
+    U16 redMax = to_network_u16(msg.pixelFormat.redMax);
+    std::memcpy(&buffer[offset], &redMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 green_max = to_network_u16(msg.pixelFormat.greenMax);
-    std::memcpy(&buffer[offset], &green_max, sizeof(U16));
+    U16 greenMax = to_network_u16(msg.pixelFormat.greenMax);
+    std::memcpy(&buffer[offset], &greenMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 blue_max = to_network_u16(msg.pixelFormat.blueMax);
-    std::memcpy(&buffer[offset], &blue_max, sizeof(U16));
+    U16 blueMax = to_network_u16(msg.pixelFormat.blueMax);
+    std::memcpy(&buffer[offset], &blueMax, sizeof(U16));
     offset += sizeof(U16);
     
     buffer[offset++] = msg.pixelFormat.redShift;

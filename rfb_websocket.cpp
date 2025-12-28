@@ -34,27 +34,27 @@ static std::string base64_encode(const U8* data, size_t size) {
 }
 
 WebSocketTransport::WebSocketTransport()
-    : socket_fd_(kInvalidSocket), 
-      state_(WebSocketState::Disconnected), 
-      blocking_(true), 
-      peer_addr_(""),
-      host_(""),
-      port_(0),
-      path_("/"),
-      receive_buffer_pos_(0),
-      server_mode_(false) {
+    : m_socketFd(kInvalidSocket), 
+      m_state(WebSocketState::Disconnected), 
+      m_blocking(true), 
+      m_peerAddr(""),
+      m_host(""),
+      m_port(0),
+      m_path("/"),
+      m_receiveBufferPos(0),
+      m_serverMode(false) {
 }
 
 WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr)
-    : socket_fd_(fd), 
-      state_(WebSocketState::Connected), 
-      blocking_(true), 
-      peer_addr_(peer_addr),
-      host_(""),
-      port_(0),
-      path_("/"),
-      receive_buffer_pos_(0),
-      server_mode_(true) {
+    : m_socketFd(fd), 
+      m_state(WebSocketState::Connected), 
+      m_blocking(true), 
+      m_peerAddr(peer_addr),
+      m_host(""),
+      m_port(0),
+      m_path("/"),
+      m_receiveBufferPos(0),
+      m_serverMode(true) {
 }
 
 WebSocketTransport::~WebSocketTransport() {
@@ -62,139 +62,139 @@ WebSocketTransport::~WebSocketTransport() {
 }
 
 WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
-    : socket_fd_(other.socket_fd_),
-      state_(other.state_),
-      blocking_(other.blocking_),
-      peer_addr_(std::move(other.peer_addr_)),
-      host_(std::move(other.host_)),
-      port_(other.port_),
-      path_(std::move(other.path_)),
-      receive_buffer_(std::move(other.receive_buffer_)),
-      receive_buffer_pos_(other.receive_buffer_pos_),
-      server_mode_(other.server_mode_) {
-    other.socket_fd_ = kInvalidSocket;
-    other.state_ = WebSocketState::Disconnected;
-    other.port_ = 0;
-    other.receive_buffer_pos_ = 0;
+    : m_socketFd(other.m_socketFd),
+      m_state(other.m_state),
+      m_blocking(other.m_blocking),
+      m_peerAddr(std::move(other.m_peerAddr)),
+      m_host(std::move(other.m_host)),
+      m_port(other.m_port),
+      m_path(std::move(other.m_path)),
+      m_receiveBuffer(std::move(other.m_receiveBuffer)),
+      m_receiveBufferPos(other.m_receiveBufferPos),
+      m_serverMode(other.m_serverMode) {
+    other.m_socketFd = kInvalidSocket;
+    other.m_state = WebSocketState::Disconnected;
+    other.m_port = 0;
+    other.m_receiveBufferPos = 0;
 }
 
 WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) noexcept {
     if (this != &other) {
         close();
-        socket_fd_ = other.socket_fd_;
-        state_ = other.state_;
-        blocking_ = other.blocking_;
-        peer_addr_ = std::move(other.peer_addr_);
-        host_ = std::move(other.host_);
-        port_ = other.port_;
-        path_ = std::move(other.path_);
-        receive_buffer_ = std::move(other.receive_buffer_);
-        receive_buffer_pos_ = other.receive_buffer_pos_;
-        server_mode_ = other.server_mode_;
+        m_socketFd = other.m_socketFd;
+        m_state = other.m_state;
+        m_blocking = other.m_blocking;
+        m_peerAddr = std::move(other.m_peerAddr);
+        m_host = std::move(other.m_host);
+        m_port = other.m_port;
+        m_path = std::move(other.m_path);
+        m_receiveBuffer = std::move(other.m_receiveBuffer);
+        m_receiveBufferPos = other.m_receiveBufferPos;
+        m_serverMode = other.m_serverMode;
 
-        other.socket_fd_ = kInvalidSocket;
-        other.state_ = WebSocketState::Disconnected;
-        other.port_ = 0;
-        other.receive_buffer_pos_ = 0;
+        other.m_socketFd = kInvalidSocket;
+        other.m_state = WebSocketState::Disconnected;
+        other.m_port = 0;
+        other.m_receiveBufferPos = 0;
     }
     return *this;
 }
 
 void WebSocketTransport::connect(const std::string& host, U16 port) {
-    if (state_ != WebSocketState::Disconnected) {
+    if (m_state != WebSocketState::Disconnected) {
         throw WebSocketException("Connection already established");
     }
 
     // Check if host contains a URL or just a hostname
     if (host.find("://") != std::string::npos || host.find('/') != std::string::npos) {
         // Parse as URL
-        parse_url(host, host_, port_, path_);
+        parseUrl(host, m_host, m_port, m_path);
         // If port parameter is not default (not 0), override parsed port
         if (port != 0) {
-            port_ = port;
+            m_port = port;
         }
     } else {
         // Treat as hostname
-        host_ = host;
-        port_ = port;
-        path_ = "/";
+        m_host = host;
+        m_port = port;
+        m_path = "/";
     }
     
-    server_mode_ = false;
-    state_ = WebSocketState::Connecting;
+    m_serverMode = false;
+    m_state = WebSocketState::Connecting;
 
     // Create socket
-    socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == kInvalidSocket) {
-        state_ = WebSocketState::Error;
+    m_socketFd = socket(AF_INET, SOCK_STREAM, 0);
+    if (m_socketFd == kInvalidSocket) {
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to create socket: " + std::string(get_error_string()));
     }
 
     // Disable Nagle's algorithm for low latency
-    set_socket_option(IPPROTO_TCP, TCP_NODELAY, 1);
+    setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1);
 
     // Resolve hostname
     struct addrinfo hints{}, *result = nullptr;
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
 
-    std::string port_str = std::to_string(port_);
-    int status = getaddrinfo(host_.c_str(), port_str.c_str(), &hints, &result);
+    std::string port_str = std::to_string(m_port);
+    int status = getaddrinfo(m_host.c_str(), port_str.c_str(), &hints, &result);
     if (status != 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = WebSocketState::Error;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to resolve host: " + std::string(gai_strerror(status)));
     }
 
     // Connect to server
-    status = ::connect(socket_fd_, result->ai_addr, static_cast<int>(result->ai_addrlen));
+    status = ::connect(m_socketFd, result->ai_addr, static_cast<int>(result->ai_addrlen));
 
     // Save peer address
     struct sockaddr_in* addr_in = reinterpret_cast<struct sockaddr_in*>(result->ai_addr);
     char addr_buf[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr_in->sin_addr, addr_buf, sizeof(addr_buf));
-    peer_addr_ = std::string(addr_buf) + ":" + std::to_string(ntohs(addr_in->sin_port));
+    m_peerAddr = std::string(addr_buf) + ":" + std::to_string(ntohs(addr_in->sin_port));
 
     freeaddrinfo(result);
 
     if (status < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = WebSocketState::Error;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to connect: " + std::string(get_error_string()));
     }
 
     // Perform WebSocket handshake
-    state_ = WebSocketState::Handshaking;
+    m_state = WebSocketState::Handshaking;
     try {
-        perform_client_handshake();
-        state_ = WebSocketState::Connected;
+        performClientHandshake();
+        m_state = WebSocketState::Connected;
     } catch (...) {
-        closesocket(socket_fd_);
-        socket_fd_ = INVALID_SOCKET_FD;
-        state_ = WebSocketState::Error;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = WebSocketState::Error;
         throw;
     }
 }
 
 void WebSocketTransport::listen(U16 port, int backlog) {
-    if (state_ != WebSocketState::Disconnected) {
+    if (m_state != WebSocketState::Disconnected) {
         throw WebSocketException("Connection already established");
     }
 
-    port_ = port;
-    server_mode_ = true;
+    m_port = port;
+    m_serverMode = true;
 
     // Create socket
-    socket_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd_ == kInvalidSocket) {
-        state_ = WebSocketState::Error;
+    m_socketFd = socket(AF_INET, SOCK_STREAM, 0);
+    if (m_socketFd == kInvalidSocket) {
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to create socket: " + std::string(get_error_string()));
     }
 
     // Allow address reuse
-    set_socket_option(SOL_SOCKET, SO_REUSEADDR, 1);
+    setSocketOption(SOL_SOCKET, SO_REUSEADDR, 1);
 
     // Bind to port
     struct sockaddr_in server_addr{};
@@ -202,31 +202,31 @@ void WebSocketTransport::listen(U16 port, int backlog) {
     server_addr.sin_addr.s_addr = INADDR_ANY;
     server_addr.sin_port = htons(port);
 
-    if (bind(socket_fd_, reinterpret_cast<struct sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = WebSocketState::Error;
+    if (bind(m_socketFd, reinterpret_cast<struct sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to bind to port: " + std::string(get_error_string()));
     }
 
     // Listen for connections
-    if (::listen(socket_fd_, backlog) < 0) {
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
-        state_ = WebSocketState::Error;
+    if (::listen(m_socketFd, backlog) < 0) {
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
+        m_state = WebSocketState::Error;
         throw WebSocketException("Failed to listen: " + std::string(get_error_string()));
     }
 
-    state_ = WebSocketState::Connected;
+    m_state = WebSocketState::Connected;
 }
 
 std::unique_ptr<Transport> WebSocketTransport::accept() {
-    throw_if_not_connected();
+    throwIfNotConnected();
 
     struct sockaddr_in client_addr{};
     socklen_t client_len = sizeof(client_addr);
 
-    socket_t client_fd = ::accept(socket_fd_, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
+    socket_t client_fd = ::accept(m_socketFd, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
     if (client_fd == kInvalidSocket) {
         throw WebSocketException("Failed to accept connection: " + std::string(get_error_string()));
     }
@@ -247,10 +247,10 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
     
     // Need to perform WebSocket handshake for accepted client
     WebSocketTransport* ws_client = static_cast<WebSocketTransport*>(client.get());
-    ws_client->state_ = WebSocketState::Handshaking;
+    ws_client->m_state = WebSocketState::Handshaking;
     try {
-        ws_client->perform_server_handshake();
-        ws_client->state_ = WebSocketState::Connected;
+        ws_client->performServerHandshake();
+        ws_client->m_state = WebSocketState::Connected;
     } catch (...) {
         ws_client->close();
         throw;
@@ -260,105 +260,105 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
 }
 
 void WebSocketTransport::close() {
-    if (socket_fd_ != kInvalidSocket) {
+    if (m_socketFd != kInvalidSocket) {
         // Send close frame if connected
-        if (state_ == WebSocketState::Connected) {
+        if (m_state == WebSocketState::Connected) {
             try {
-                send_frame(WebSocketOpcode::Close, nullptr, 0);
+                sendFrame(WebSocketOpcode::Close, nullptr, 0);
             } catch (...) {
                 // Ignore errors during close
             }
         }
         
         // Graceful shutdown
-        shutdown(socket_fd_, SHUT_RDWR);
+        shutdown(m_socketFd, SHUT_RDWR);
 
         // Close the socket
-        closesocket(socket_fd_);
-        socket_fd_ = kInvalidSocket;
+        closesocket(m_socketFd);
+        m_socketFd = kInvalidSocket;
     }
-    state_ = WebSocketState::Disconnected;
-    peer_addr_.clear();
-    receive_buffer_.clear();
-    receive_buffer_pos_ = 0;
+    m_state = WebSocketState::Disconnected;
+    m_peerAddr.clear();
+    m_receiveBuffer.clear();
+    m_receiveBufferPos = 0;
 }
 
-std::string WebSocketTransport::peer_address() const {
-    return peer_addr_;
+std::string WebSocketTransport::peerAddress() const {
+    return m_peerAddr;
 }
 
-void WebSocketTransport::set_blocking(bool blocking) {
-    throw_if_not_connected();
+void WebSocketTransport::setBlocking(bool blocking) {
+    throwIfNotConnected();
 
 #ifdef _WIN32
-    if (platform_ioctlsocket(socket_fd_, blocking) != 0) {
+    if (platform_ioctlsocket(m_socketFd, blocking) != 0) {
         throw WebSocketException("Failed to set socket blocking mode: " + std::string(get_error_string()));
     }
 #else
-    if (platform_fcntl_setfl(socket_fd_, blocking) < 0) {
+    if (platform_fcntl_setfl(m_socketFd, blocking) < 0) {
         throw WebSocketException("Failed to set socket flags: " + std::string(get_error_string()));
     }
 #endif
 
-    blocking_ = blocking;
+    m_blocking = blocking;
 }
 
 void WebSocketTransport::send(const Buffer& buffer) {
-    send(buffer.raw_data(), buffer.size());
+    send(buffer.rawData(), buffer.size());
 }
 
 void WebSocketTransport::send(const U8* data, size_t size) {
-    throw_if_not_connected();
-    send_frame(WebSocketOpcode::Binary, data, size);
+    throwIfNotConnected();
+    sendFrame(WebSocketOpcode::Binary, data, size);
 }
 
-void WebSocketTransport::send_u8(U8 value) {
+void WebSocketTransport::sendU8(U8 value) {
     Buffer buf;
-    buf.write_u8(value);
+    buf.writeU8(value);
     send(buf);
 }
 
-void WebSocketTransport::send_u16(U16 value) {
+void WebSocketTransport::sendU16(U16 value) {
     Buffer buf;
-    buf.write_u16(value);
+    buf.writeU16(value);
     send(buf);
 }
 
-void WebSocketTransport::send_u32(U32 value) {
+void WebSocketTransport::sendU32(U32 value) {
     Buffer buf;
-    buf.write_u32(value);
+    buf.writeU32(value);
     send(buf);
 }
 
-void WebSocketTransport::send_s32(S32 value) {
+void WebSocketTransport::sendS32(S32 value) {
     Buffer buf;
-    buf.write_s32(value);
+    buf.writeS32(value);
     send(buf);
 }
 
 void WebSocketTransport::receive(Buffer& buffer, size_t size) {
     buffer.resize(size);
-    receive(buffer.raw_data(), size);
+    receive(buffer.rawData(), size);
 }
 
 void WebSocketTransport::receive(U8* data, size_t size) {
-    throw_if_not_connected();
+    throwIfNotConnected();
 
     size_t total_received = 0;
     
     while (total_received < size) {
         // First, try to use data from receive buffer
-        if (receive_buffer_pos_ < receive_buffer_.size()) {
-            size_t available = receive_buffer_.size() - receive_buffer_pos_;
+        if (m_receiveBufferPos < m_receiveBuffer.size()) {
+            size_t available = m_receiveBuffer.size() - m_receiveBufferPos;
             size_t to_copy = std::min(available, size - total_received);
-            std::memcpy(data + total_received, receive_buffer_.data() + receive_buffer_pos_, to_copy);
-            receive_buffer_pos_ += to_copy;
+            std::memcpy(data + total_received, m_receiveBuffer.data() + m_receiveBufferPos, to_copy);
+            m_receiveBufferPos += to_copy;
             total_received += to_copy;
             
             // Clear buffer if we've consumed all data
-            if (receive_buffer_pos_ >= receive_buffer_.size()) {
-                receive_buffer_.clear();
-                receive_buffer_pos_ = 0;
+            if (m_receiveBufferPos >= m_receiveBuffer.size()) {
+                m_receiveBuffer.clear();
+                m_receiveBufferPos = 0;
             }
         }
         
@@ -367,18 +367,18 @@ void WebSocketTransport::receive(U8* data, size_t size) {
             std::vector<U8> frame_data;
             WebSocketOpcode opcode;
             
-            if (!receive_frame(frame_data, opcode)) {
-                state_ = WebSocketState::Disconnected;
+            if (!receiveFrame(frame_data, opcode)) {
+                m_state = WebSocketState::Disconnected;
                 throw WebSocketException("Connection closed by peer");
             }
             
             // Handle control frames
             if (opcode == WebSocketOpcode::Close) {
-                state_ = WebSocketState::Disconnected;
+                m_state = WebSocketState::Disconnected;
                 throw WebSocketException("Connection closed by peer");
             } else if (opcode == WebSocketOpcode::Ping) {
                 // Respond with pong
-                send_frame(WebSocketOpcode::Pong, frame_data.data(), frame_data.size());
+                sendFrame(WebSocketOpcode::Pong, frame_data.data(), frame_data.size());
                 continue;
             } else if (opcode == WebSocketOpcode::Pong) {
                 // Ignore pong frames
@@ -386,66 +386,66 @@ void WebSocketTransport::receive(U8* data, size_t size) {
             }
             
             // Add received data to buffer
-            receive_buffer_.insert(receive_buffer_.end(), frame_data.begin(), frame_data.end());
-            receive_buffer_pos_ = 0;
+            m_receiveBuffer.insert(m_receiveBuffer.end(), frame_data.begin(), frame_data.end());
+            m_receiveBufferPos = 0;
         }
     }
 }
 
-U8 WebSocketTransport::receive_u8() {
+U8 WebSocketTransport::receiveU8() {
     Buffer buf;
     receive(buf, sizeof(U8));
     buf.reset();
-    return buf.read_u8();
+    return buf.readU8();
 }
 
-U16 WebSocketTransport::receive_u16() {
+U16 WebSocketTransport::receiveU16() {
     Buffer buf;
     receive(buf, sizeof(U16));
     buf.reset();
-    return buf.read_u16();
+    return buf.readU16();
 }
 
-U32 WebSocketTransport::receive_u32() {
+U32 WebSocketTransport::receiveU32() {
     Buffer buf;
     receive(buf, sizeof(U32));
     buf.reset();
-    return buf.read_u32();
+    return buf.readU32();
 }
 
-S32 WebSocketTransport::receive_s32() {
+S32 WebSocketTransport::receiveS32() {
     Buffer buf;
     receive(buf, sizeof(S32));
     buf.reset();
-    return buf.read_s32();
+    return buf.readS32();
 }
 
-bool WebSocketTransport::has_data_available(int timeout_ms) const {
-    if (!is_connected()) {
+bool WebSocketTransport::hasDataAvailable(int timeout_ms) const {
+    if (!isConnected()) {
         return false;
     }
     
     // Check if we have buffered data
-    if (receive_buffer_pos_ < receive_buffer_.size()) {
+    if (m_receiveBufferPos < m_receiveBuffer.size()) {
         return true;
     }
 
-    return socket_has_data(timeout_ms);
+    return socketHasData(timeout_ms);
 }
 
-void WebSocketTransport::throw_if_not_connected() const {
-    if (state_ != WebSocketState::Connected) {
+void WebSocketTransport::throwIfNotConnected() const {
+    if (m_state != WebSocketState::Connected) {
         throw WebSocketException("Socket is not connected");
     }
 }
 
-void WebSocketTransport::set_socket_option(int level, int optname, int value) {
-    if (platform_setsockopt(socket_fd_, level, optname, &value) < 0) {
+void WebSocketTransport::setSocketOption(int level, int optname, int value) {
+    if (platform_setsockopt(m_socketFd, level, optname, &value) < 0) {
         throw WebSocketException("Failed to set socket option: " + std::string(get_error_string()));
     }
 }
 
-std::string WebSocketTransport::generate_websocket_key() {
+std::string WebSocketTransport::generateWebsocketKey() {
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<> dis(0, 255);
@@ -458,7 +458,7 @@ std::string WebSocketTransport::generate_websocket_key() {
     return base64_encode(key_bytes, 16);
 }
 
-std::string WebSocketTransport::compute_websocket_accept(const std::string& key) {
+std::string WebSocketTransport::computeWebsocketAccept(const std::string& key) {
     const std::string magic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     std::string concat = key + magic;
     
@@ -468,7 +468,7 @@ std::string WebSocketTransport::compute_websocket_accept(const std::string& key)
     return base64_encode(hash, SHA_DIGEST_LENGTH);
 }
 
-void WebSocketTransport::parse_url(const std::string& url, std::string& host, U16& port, std::string& path) {
+void WebSocketTransport::parseUrl(const std::string& url, std::string& host, U16& port, std::string& path) {
     // Parse URL in format: [ws://|wss://]host[:port][/path]
     size_t pos = 0;
     
@@ -524,14 +524,14 @@ void WebSocketTransport::parse_url(const std::string& url, std::string& host, U1
     }
 }
 
-void WebSocketTransport::perform_client_handshake() {
+void WebSocketTransport::performClientHandshake() {
     // Generate WebSocket key
-    std::string ws_key = generate_websocket_key();
+    std::string ws_key = generateWebsocketKey();
     
     // Build HTTP upgrade request
     std::ostringstream request;
-    request << "GET " << path_ << " HTTP/1.1\r\n";
-    request << "Host: " << host_ << ":" << port_ << "\r\n";
+    request << "GET " << m_path << " HTTP/1.1\r\n";
+    request << "Host: " << m_host << ":" << m_port << "\r\n";
     request << "Upgrade: websocket\r\n";
     request << "Connection: Upgrade\r\n";
     request << "Sec-WebSocket-Key: " << ws_key << "\r\n";
@@ -539,7 +539,7 @@ void WebSocketTransport::perform_client_handshake() {
     request << "\r\n";
     
     std::string request_str = request.str();
-    socket_send(reinterpret_cast<const U8*>(request_str.c_str()), request_str.length());
+    socketSend(reinterpret_cast<const U8*>(request_str.c_str()), request_str.length());
     
     // Read response (up to 4KB)
     std::vector<U8> response_buf(4096);
@@ -549,7 +549,7 @@ void WebSocketTransport::perform_client_handshake() {
     bool headers_complete = false;
     while (!headers_complete && response_size < response_buf.size()) {
         U8 byte;
-        socket_receive(&byte, 1);
+        socketReceive(&byte, 1);
         response_buf[response_size++] = byte;
         
         if (response_size >= 4) {
@@ -576,7 +576,7 @@ void WebSocketTransport::perform_client_handshake() {
     }
     
     // Verify Sec-WebSocket-Accept
-    std::string expected_accept = compute_websocket_accept(ws_key);
+    std::string expected_accept = computeWebsocketAccept(ws_key);
     std::string accept_header = "Sec-WebSocket-Accept: " + expected_accept;
     
     if (response.find(accept_header) == std::string::npos) {
@@ -584,7 +584,7 @@ void WebSocketTransport::perform_client_handshake() {
     }
 }
 
-void WebSocketTransport::perform_server_handshake() {
+void WebSocketTransport::performServerHandshake() {
     // Read HTTP request (up to 4KB)
     std::vector<U8> request_buf(4096);
     size_t request_size = 0;
@@ -593,7 +593,7 @@ void WebSocketTransport::perform_server_handshake() {
     bool headers_complete = false;
     while (!headers_complete && request_size < request_buf.size()) {
         U8 byte;
-        socket_receive(&byte, 1);
+        socketReceive(&byte, 1);
         request_buf[request_size++] = byte;
         
         if (request_size >= 4) {
@@ -630,7 +630,7 @@ void WebSocketTransport::perform_server_handshake() {
     }
     
     std::string ws_key = request.substr(key_pos, key_end - key_pos);
-    std::string accept_key = compute_websocket_accept(ws_key);
+    std::string accept_key = computeWebsocketAccept(ws_key);
     
     // Build HTTP upgrade response
     std::ostringstream response;
@@ -641,10 +641,10 @@ void WebSocketTransport::perform_server_handshake() {
     response << "\r\n";
     
     std::string response_str = response.str();
-    socket_send(reinterpret_cast<const U8*>(response_str.c_str()), response_str.length());
+    socketSend(reinterpret_cast<const U8*>(response_str.c_str()), response_str.length());
 }
 
-void WebSocketTransport::send_frame(WebSocketOpcode opcode, const U8* data, size_t size) {
+void WebSocketTransport::sendFrame(WebSocketOpcode opcode, const U8* data, size_t size) {
     std::vector<U8> frame;
     
     // First byte: FIN bit + opcode
@@ -652,7 +652,7 @@ void WebSocketTransport::send_frame(WebSocketOpcode opcode, const U8* data, size
     frame.push_back(first_byte);
     
     // Second byte: MASK bit + payload length
-    bool mask = !server_mode_; // Clients must mask, servers must not
+    bool mask = !m_serverMode; // Clients must mask, servers must not
     U8 second_byte = mask ? 0x80 : 0x00;
     
     if (size < 126) {
@@ -692,15 +692,15 @@ void WebSocketTransport::send_frame(WebSocketOpcode opcode, const U8* data, size
         frame.push_back(byte);
     }
     
-    socket_send(frame.data(), frame.size());
+    socketSend(frame.data(), frame.size());
 }
 
-bool WebSocketTransport::receive_frame(std::vector<U8>& frame_data, WebSocketOpcode& opcode) {
+bool WebSocketTransport::receiveFrame(std::vector<U8>& frame_data, WebSocketOpcode& opcode) {
     frame_data.clear();
     
     // Read first two bytes
     U8 header[2];
-    socket_receive(header, 2);
+    socketReceive(header, 2);
     
     // Parse first byte
     bool fin = (header[0] & 0x80) != 0;
@@ -713,11 +713,11 @@ bool WebSocketTransport::receive_frame(std::vector<U8>& frame_data, WebSocketOpc
     // Read extended payload length if needed
     if (payload_len == 126) {
         U8 len_bytes[2];
-        socket_receive(len_bytes, 2);
+        socketReceive(len_bytes, 2);
         payload_len = (static_cast<U64>(len_bytes[0]) << 8) | len_bytes[1];
     } else if (payload_len == 127) {
         U8 len_bytes[8];
-        socket_receive(len_bytes, 8);
+        socketReceive(len_bytes, 8);
         payload_len = 0;
         for (int i = 0; i < 8; i++) {
             payload_len = (payload_len << 8) | len_bytes[i];
@@ -727,13 +727,13 @@ bool WebSocketTransport::receive_frame(std::vector<U8>& frame_data, WebSocketOpc
     // Read masking key if present
     U8 masking_key[4] = {0};
     if (mask) {
-        socket_receive(masking_key, 4);
+        socketReceive(masking_key, 4);
     }
     
     // Read payload data
     if (payload_len > 0) {
         frame_data.resize(static_cast<size_t>(payload_len));
-        socket_receive(frame_data.data(), static_cast<size_t>(payload_len));
+        socketReceive(frame_data.data(), static_cast<size_t>(payload_len));
         
         // Unmask if needed
         if (mask) {
@@ -746,55 +746,55 @@ bool WebSocketTransport::receive_frame(std::vector<U8>& frame_data, WebSocketOpc
     return fin;
 }
 
-void WebSocketTransport::socket_send(const U8* data, size_t size) {
+void WebSocketTransport::socketSend(const U8* data, size_t size) {
     size_t total_sent = 0;
     while (total_sent < size) {
-        auto sent = platform_send(socket_fd_, data + total_sent, size - total_sent);
+        auto sent = platform_send(m_socketFd, data + total_sent, size - total_sent);
         if (sent < 0) {
             if (is_eintr()) {
                 continue;
             }
             if (is_ewouldblock()) {
-                if (!blocking_) {
+                if (!m_blocking) {
                     throw WebSocketException("Would block on non-blocking socket");
                 }
                 continue;
             }
-            state_ = WebSocketState::Error;
+            m_state = WebSocketState::Error;
             throw WebSocketException("Failed to send data: " + std::string(get_error_string()));
         }
         total_sent += sent;
     }
 }
 
-void WebSocketTransport::socket_receive(U8* data, size_t size) {
+void WebSocketTransport::socketReceive(U8* data, size_t size) {
     size_t total_received = 0;
     while (total_received < size) {
-        auto received = platform_recv(socket_fd_, data + total_received, size - total_received);
+        auto received = platform_recv(m_socketFd, data + total_received, size - total_received);
         if (received < 0) {
             if (is_eintr()) {
                 continue;
             }
             if (is_ewouldblock()) {
-                if (!blocking_) {
+                if (!m_blocking) {
                     throw WebSocketException("Would block on non-blocking socket");
                 }
                 continue;
             }
-            state_ = WebSocketState::Error;
+            m_state = WebSocketState::Error;
             throw WebSocketException("Failed to receive data: " + std::string(get_error_string()));
         }
         if (received == 0) {
-            state_ = WebSocketState::Disconnected;
+            m_state = WebSocketState::Disconnected;
             throw WebSocketException("Connection closed by peer");
         }
         total_received += received;
     }
 }
 
-bool WebSocketTransport::socket_has_data(int timeout_ms) const {
+bool WebSocketTransport::socketHasData(int timeout_ms) const {
     struct pollfd pfd{};
-    pfd.fd = socket_fd_;
+    pfd.fd = m_socketFd;
     pfd.events = POLLIN;
 
     int result = poll(&pfd, 1, timeout_ms);

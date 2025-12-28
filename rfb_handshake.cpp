@@ -35,7 +35,7 @@ std::vector<U8> serialize(const ProtocolVersion& msg) {
     return buffer;
 }
 
-ProtocolVersion parse_protocol_version(const std::vector<U8>& buffer) {
+ProtocolVersion parseProtocolVersion(const std::vector<U8>& buffer) {
     ProtocolVersion msg;
     if (buffer.size() < ProtocolVersion::SIZE) {
         msg.major = 0;
@@ -78,7 +78,7 @@ std::vector<U8> serialize(const SecurityTypes& msg) {
     return buffer;
 }
 
-SecurityTypes parse_security_types(const std::vector<U8>& buffer) {
+SecurityTypes parsePecurityTypes(const std::vector<U8>& buffer) {
     SecurityTypes msg;
     
     if (buffer.empty()) {
@@ -114,7 +114,7 @@ std::vector<U8> serialize(const SecurityTypeSelection& msg) {
     return buffer;
 }
 
-SecurityTypeSelection parse_security_type_selection(const std::vector<U8>& buffer) {
+SecurityTypeSelection parseSecurityTypeSelection(const std::vector<U8>& buffer) {
     SecurityTypeSelection msg;
     if (!buffer.empty()) {
         msg.type = static_cast<SecurityType>(buffer[0]);
@@ -144,7 +144,7 @@ std::vector<U8> serialize(const SecurityResult& msg) {
     return buffer;
 }
 
-SecurityResult parse_security_result(const std::vector<U8>& buffer) {
+SecurityResult parseSecurityResult(const std::vector<U8>& buffer) {
     SecurityResult msg;
     
     if (buffer.size() < 4) {
@@ -178,7 +178,7 @@ std::vector<U8> serialize(const ClientInit& msg) {
     return buffer;
 }
 
-ClientInit parse_client_init(const std::vector<U8>& buffer) {
+ClientInit parseClientInit(const std::vector<U8>& buffer) {
     ClientInit msg;
     if (!buffer.empty()) {
         msg.sharedFlag = buffer[0];
@@ -211,16 +211,16 @@ std::vector<U8> serialize(const ServerInit& msg) {
     buffer[offset++] = msg.pixelFormat.bigEndianFlag;
     buffer[offset++] = msg.pixelFormat.trueColorFlag;
     
-    U16 red_max = to_network_u16(msg.pixelFormat.redMax);
-    std::memcpy(&buffer[offset], &red_max, sizeof(U16));
+    U16 redMax = to_network_u16(msg.pixelFormat.redMax);
+    std::memcpy(&buffer[offset], &redMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 green_max = to_network_u16(msg.pixelFormat.greenMax);
-    std::memcpy(&buffer[offset], &green_max, sizeof(U16));
+    U16 greenMax = to_network_u16(msg.pixelFormat.greenMax);
+    std::memcpy(&buffer[offset], &greenMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 blue_max = to_network_u16(msg.pixelFormat.blueMax);
-    std::memcpy(&buffer[offset], &blue_max, sizeof(U16));
+    U16 blueMax = to_network_u16(msg.pixelFormat.blueMax);
+    std::memcpy(&buffer[offset], &blueMax, sizeof(U16));
     offset += sizeof(U16);
     
     buffer[offset++] = msg.pixelFormat.redShift;
@@ -246,7 +246,7 @@ std::vector<U8> serialize(const ServerInit& msg) {
     return buffer;
 }
 
-ServerInit parse_server_init(const std::vector<U8>& buffer) {
+ServerInit parseServerInit(const std::vector<U8>& buffer) {
     ServerInit msg;
     
     if (buffer.size() < 24) { // Minimum: 2 + 2 + 16 + 4
@@ -273,19 +273,19 @@ ServerInit parse_server_init(const std::vector<U8>& buffer) {
     msg.pixelFormat.bigEndianFlag = buffer[offset++];
     msg.pixelFormat.trueColorFlag = buffer[offset++];
     
-    U16 red_max;
-    std::memcpy(&red_max, &buffer[offset], sizeof(U16));
-    msg.pixelFormat.redMax = from_network_u16(red_max);
+    U16 redMax;
+    std::memcpy(&redMax, &buffer[offset], sizeof(U16));
+    msg.pixelFormat.redMax = from_network_u16(redMax);
     offset += sizeof(U16);
     
-    U16 green_max;
-    std::memcpy(&green_max, &buffer[offset], sizeof(U16));
-    msg.pixelFormat.greenMax = from_network_u16(green_max);
+    U16 greenMax;
+    std::memcpy(&greenMax, &buffer[offset], sizeof(U16));
+    msg.pixelFormat.greenMax = from_network_u16(greenMax);
     offset += sizeof(U16);
     
-    U16 blue_max;
-    std::memcpy(&blue_max, &buffer[offset], sizeof(U16));
-    msg.pixelFormat.blueMax = from_network_u16(blue_max);
+    U16 blueMax;
+    std::memcpy(&blueMax, &buffer[offset], sizeof(U16));
+    msg.pixelFormat.blueMax = from_network_u16(blueMax);
     offset += sizeof(U16);
     
     msg.pixelFormat.redShift = buffer[offset++];

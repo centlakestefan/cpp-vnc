@@ -171,7 +171,7 @@ namespace {
     }
 }
 
-std::vector<U8> encode_hextile(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U8> encodeHextile(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     std::vector<U8> buffer;
     U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
@@ -307,7 +307,7 @@ std::vector<U8> encode_hextile(const std::vector<U32>& pixels, U16 width, U16 he
     return buffer;
 }
 
-std::vector<U32> decode_hextile(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
+std::vector<U32> decodeHextile(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
     size_t pixel_count = static_cast<size_t>(width) * height;
     std::vector<U32> pixels(pixel_count, 0);
     
