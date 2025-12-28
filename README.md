@@ -45,6 +45,7 @@ The library supports multiple encoding types for efficient framebuffer transmiss
 - **Transport Layer Options**: 
   - TCP: Direct TCP socket connections
   - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade
+  - TLS/SSL: Secure connections for WebSocket transport (wss://)
 - **Buffer Management**: Efficient buffer operations with automatic resizing
 - **Thread Safety**: Server supports multiple concurrent client connections
 
@@ -87,7 +88,7 @@ cpp-vnc/
 
 ### Dependencies
 All dependencies are managed automatically by Bazel:
-- **OpenSSL 3.5.4**: For DES encryption in VNC authentication
+- **OpenSSL 3.5.4**: For DES encryption in VNC authentication and TLS/SSL support for secure WebSocket connections
 - **zlib 1.3.1**: For ZRLE compression
 - **Google Test 1.17.0**: For unit and integration tests
 
@@ -325,6 +326,71 @@ int main() {
 - **Masking**: Client-to-server frames are properly masked per RFC 6455
 - **Control Frames**: Automatic handling of Ping/Pong and Close frames
 - **Compatible API**: Same interface as TCP transport for easy switching
+- **TLS/SSL Support**: Secure WebSocket connections (wss://) with OpenSSL
+
+#### WebSocket with TLS (wss://)
+
+The WebSocket transport supports TLS encryption for secure connections:
+
+**Client Example:**
+```cpp
+#include "rfb_websocket.hpp"
+
+int main() {
+    rfb::WebSocketTransport ws_transport;
+    
+    // Enable TLS
+    ws_transport.enableTLS(true);
+    
+    // Optional: Disable certificate verification (not recommended for production)
+    ws_transport.setTLSVerify(false);
+    
+    // Connect using wss:// URL (TLS enabled automatically)
+    ws_transport.connect("wss://secure.vnc.example.com:5900/websockify");
+    
+    // Or explicitly enable TLS and connect
+    ws_transport.enableTLS(true);
+    ws_transport.connect("secure.vnc.example.com", 5900);
+    
+    return 0;
+}
+```
+
+**Server Example:**
+```cpp
+#include "rfb_websocket.hpp"
+
+int main() {
+    rfb::WebSocketTransport ws_server;
+    
+    // Enable TLS for server
+    ws_server.enableTLS(true);
+    
+    // Set certificate and private key
+    ws_server.setTLSCertificate("/path/to/cert.pem", "/path/to/key.pem");
+    
+    // Listen on port 5900
+    ws_server.listen(5900);
+    
+    // Accept secure WebSocket connections
+    while (true) {
+        auto client = ws_server.accept();
+        // Handle secure client connection
+    }
+    
+    return 0;
+}
+```
+
+**TLS Configuration Options:**
+- `enableTLS(bool)`: Enable or disable TLS
+- `setTLSCertificate(cert_path, key_path)`: Set server certificate and private key (required for server mode)
+- `setTLSVerify(bool)`: Enable or disable certificate verification (client mode)
+- `isTLSEnabled()`: Check if TLS is enabled
+
+**URL Protocol Detection:**
+- `ws://`: Standard WebSocket (port 80 default)
+- `wss://`: Secure WebSocket with TLS (port 443 default)
 
 
 

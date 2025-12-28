@@ -9,6 +9,10 @@
 #include <vector>
 #include <stdexcept>
 
+// Forward declarations for OpenSSL types
+typedef struct ssl_st SSL;
+typedef struct ssl_ctx_st SSL_CTX;
+
 namespace rfb {
 
 enum class WebSocketState {
@@ -62,6 +66,12 @@ public:
     void setBlocking(bool blocking) override;
     bool isBlocking() const override { return m_blocking; }
     
+    // TLS configuration
+    void enableTLS(bool enable = true);
+    void setTLSCertificate(const std::string& cert_path, const std::string& key_path);
+    void setTLSVerify(bool verify = true);
+    bool isTLSEnabled() const { return m_useTLS; }
+    
     // Send operations
     void send(const Buffer& buffer) override;
     void send(const U8* data, size_t size) override;
@@ -95,11 +105,27 @@ private:
     size_t m_receiveBufferPos;
     bool m_serverMode;
     
+    // TLS/SSL state
+    bool m_useTLS;
+    bool m_tlsVerify;
+    std::string m_certPath;
+    std::string m_keyPath;
+    SSL_CTX* m_sslCtx;
+    SSL* m_ssl;
+    bool m_ownsSslCtx;  // Track whether we own the SSL context
+    
     // Internal helper for accepted connections
     WebSocketTransport(socket_t fd, const std::string& peer_addr);
+    WebSocketTransport(socket_t fd, const std::string& peer_addr, SSL_CTX* ssl_ctx, SSL* ssl);
 
     void throwIfNotConnected() const;
     void setSocketOption(int level, int optname, int value);
+    
+    // TLS/SSL methods
+    void initTLS();
+    void cleanupTLS();
+    void performTLSHandshake();
+    void performTLSAccept();
     
     // WebSocket specific methods
     void performClientHandshake();
@@ -110,7 +136,7 @@ private:
     std::string computeWebsocketAccept(const std::string& key);
     void parseUrl(const std::string& url, std::string& host, U16& port, std::string& path);
     
-    // Low-level socket operations
+    // Low-level socket operations (TLS-aware)
     void socketSend(const U8* data, size_t size);
     void socketReceive(U8* data, size_t size);
     bool socketHasData(int timeout_ms) const;

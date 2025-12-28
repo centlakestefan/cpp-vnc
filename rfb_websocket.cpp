@@ -6,11 +6,13 @@
 #include <sstream>
 #include <iomanip>
 
-// OpenSSL for SHA-1 hashing (WebSocket handshake)
+// OpenSSL for SHA-1 hashing (WebSocket handshake) and TLS
 #include <openssl/sha.h>
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/buffer.h>
+#include <openssl/ssl.h>
+#include <openssl/err.h>
 
 namespace rfb {
 
@@ -42,7 +44,14 @@ WebSocketTransport::WebSocketTransport()
       m_port(0),
       m_path("/"),
       m_receiveBufferPos(0),
-      m_serverMode(false) {
+      m_serverMode(false),
+      m_useTLS(false),
+      m_tlsVerify(true),
+      m_certPath(""),
+      m_keyPath(""),
+      m_sslCtx(nullptr),
+      m_ssl(nullptr),
+      m_ownsSslCtx(false) {
 }
 
 WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr)
@@ -54,11 +63,38 @@ WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr
       m_port(0),
       m_path("/"),
       m_receiveBufferPos(0),
-      m_serverMode(true) {
+      m_serverMode(true),
+      m_useTLS(false),
+      m_tlsVerify(true),
+      m_certPath(""),
+      m_keyPath(""),
+      m_sslCtx(nullptr),
+      m_ssl(nullptr),
+      m_ownsSslCtx(false) {
+}
+
+WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr, SSL_CTX* ssl_ctx, SSL* ssl)
+    : m_socketFd(fd), 
+      m_state(WebSocketState::Connected), 
+      m_blocking(true), 
+      m_peerAddr(peer_addr),
+      m_host(""),
+      m_port(0),
+      m_path("/"),
+      m_receiveBufferPos(0),
+      m_serverMode(true),
+      m_useTLS(true),
+      m_tlsVerify(true),
+      m_certPath(""),
+      m_keyPath(""),
+      m_sslCtx(ssl_ctx),
+      m_ssl(ssl),
+      m_ownsSslCtx(false) {  // Accepted connections don't own the SSL_CTX
 }
 
 WebSocketTransport::~WebSocketTransport() {
     close();
+    cleanupTLS();
 }
 
 WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
@@ -71,16 +107,27 @@ WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
       m_path(std::move(other.m_path)),
       m_receiveBuffer(std::move(other.m_receiveBuffer)),
       m_receiveBufferPos(other.m_receiveBufferPos),
-      m_serverMode(other.m_serverMode) {
+      m_serverMode(other.m_serverMode),
+      m_useTLS(other.m_useTLS),
+      m_tlsVerify(other.m_tlsVerify),
+      m_certPath(std::move(other.m_certPath)),
+      m_keyPath(std::move(other.m_keyPath)),
+      m_sslCtx(other.m_sslCtx),
+      m_ssl(other.m_ssl),
+      m_ownsSslCtx(other.m_ownsSslCtx) {
     other.m_socketFd = kInvalidSocket;
     other.m_state = WebSocketState::Disconnected;
     other.m_port = 0;
     other.m_receiveBufferPos = 0;
+    other.m_sslCtx = nullptr;
+    other.m_ssl = nullptr;
+    other.m_ownsSslCtx = false;
 }
 
 WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) noexcept {
     if (this != &other) {
         close();
+        cleanupTLS();
         m_socketFd = other.m_socketFd;
         m_state = other.m_state;
         m_blocking = other.m_blocking;
@@ -91,11 +138,21 @@ WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) no
         m_receiveBuffer = std::move(other.m_receiveBuffer);
         m_receiveBufferPos = other.m_receiveBufferPos;
         m_serverMode = other.m_serverMode;
+        m_useTLS = other.m_useTLS;
+        m_tlsVerify = other.m_tlsVerify;
+        m_certPath = std::move(other.m_certPath);
+        m_keyPath = std::move(other.m_keyPath);
+        m_sslCtx = other.m_sslCtx;
+        m_ssl = other.m_ssl;
+        m_ownsSslCtx = other.m_ownsSslCtx;
 
         other.m_socketFd = kInvalidSocket;
         other.m_state = WebSocketState::Disconnected;
         other.m_port = 0;
         other.m_receiveBufferPos = 0;
+        other.m_sslCtx = nullptr;
+        other.m_ssl = nullptr;
+        other.m_ownsSslCtx = false;
     }
     return *this;
 }
@@ -165,12 +222,27 @@ void WebSocketTransport::connect(const std::string& host, U16 port) {
         throw WebSocketException("Failed to connect: " + std::string(get_error_string()));
     }
 
+    // Perform TLS handshake if enabled
+    if (m_useTLS) {
+        try {
+            initTLS();
+            performTLSHandshake();
+        } catch (...) {
+            cleanupTLS();
+            closesocket(m_socketFd);
+            m_socketFd = kInvalidSocket;
+            m_state = WebSocketState::Error;
+            throw;
+        }
+    }
+
     // Perform WebSocket handshake
     m_state = WebSocketState::Handshaking;
     try {
         performClientHandshake();
         m_state = WebSocketState::Connected;
     } catch (...) {
+        cleanupTLS();
         closesocket(m_socketFd);
         m_socketFd = kInvalidSocket;
         m_state = WebSocketState::Error;
@@ -217,6 +289,18 @@ void WebSocketTransport::listen(U16 port, int backlog) {
         throw WebSocketException("Failed to listen: " + std::string(get_error_string()));
     }
 
+    // Initialize TLS if enabled
+    if (m_useTLS) {
+        try {
+            initTLS();
+        } catch (...) {
+            closesocket(m_socketFd);
+            m_socketFd = kInvalidSocket;
+            m_state = WebSocketState::Error;
+            throw;
+        }
+    }
+
     m_state = WebSocketState::Connected;
 }
 
@@ -243,7 +327,29 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
     std::string peer_addr = std::string(addr_buf) + ":" +
                            std::to_string(ntohs(client_addr.sin_port));
 
-    auto client = std::unique_ptr<Transport>(new WebSocketTransport(client_fd, peer_addr));
+    std::unique_ptr<Transport> client;
+    
+    // Handle TLS if enabled
+    if (m_useTLS && m_sslCtx != nullptr) {
+        SSL* client_ssl = SSL_new(m_sslCtx);
+        if (client_ssl == nullptr) {
+            closesocket(client_fd);
+            throw WebSocketException("Failed to create SSL object");
+        }
+        
+        SSL_set_fd(client_ssl, client_fd);
+        
+        // Perform TLS handshake
+        if (SSL_accept(client_ssl) <= 0) {
+            SSL_free(client_ssl);
+            closesocket(client_fd);
+            throw WebSocketException("TLS handshake failed");
+        }
+        
+        client = std::unique_ptr<Transport>(new WebSocketTransport(client_fd, peer_addr, m_sslCtx, client_ssl));
+    } else {
+        client = std::unique_ptr<Transport>(new WebSocketTransport(client_fd, peer_addr));
+    }
     
     // Need to perform WebSocket handshake for accepted client
     WebSocketTransport* ws_client = static_cast<WebSocketTransport*>(client.get());
@@ -268,6 +374,13 @@ void WebSocketTransport::close() {
             } catch (...) {
                 // Ignore errors during close
             }
+        }
+        
+        // Shutdown TLS if enabled
+        if (m_ssl != nullptr) {
+            SSL_shutdown(m_ssl);
+            SSL_free(m_ssl);
+            m_ssl = nullptr;
         }
         
         // Graceful shutdown
@@ -483,6 +596,7 @@ void WebSocketTransport::parseUrl(const std::string& url, std::string& host, U16
             port = 80;
         } else if (protocol == "wss") {
             port = 443;
+            m_useTLS = true;  // Enable TLS for wss:// protocol
         } else {
             port = 80; // default
         }
@@ -521,6 +635,131 @@ void WebSocketTransport::parseUrl(const std::string& url, std::string& host, U16
     
     if (host.empty()) {
         throw WebSocketException("Invalid URL: empty host");
+    }
+}
+
+void WebSocketTransport::enableTLS(bool enable) {
+    if (m_state != WebSocketState::Disconnected) {
+        throw WebSocketException("Cannot change TLS setting while connected");
+    }
+    m_useTLS = enable;
+}
+
+void WebSocketTransport::setTLSCertificate(const std::string& cert_path, const std::string& key_path) {
+    if (m_state != WebSocketState::Disconnected) {
+        throw WebSocketException("Cannot change TLS certificate while connected");
+    }
+    m_certPath = cert_path;
+    m_keyPath = key_path;
+}
+
+void WebSocketTransport::setTLSVerify(bool verify) {
+    if (m_state != WebSocketState::Disconnected) {
+        throw WebSocketException("Cannot change TLS verification while connected");
+    }
+    m_tlsVerify = verify;
+}
+
+void WebSocketTransport::initTLS() {
+    // Create SSL context
+    const SSL_METHOD* method;
+    if (m_serverMode) {
+        method = TLS_server_method();
+    } else {
+        method = TLS_client_method();
+    }
+    
+    m_sslCtx = SSL_CTX_new(method);
+    if (m_sslCtx == nullptr) {
+        throw WebSocketException("Failed to create SSL context");
+    }
+    
+    m_ownsSslCtx = true;  // We created this context, so we own it
+    
+    // Set minimum TLS version to TLS 1.2
+    SSL_CTX_set_min_proto_version(m_sslCtx, TLS1_2_VERSION);
+    
+    // Server mode: load certificate and private key
+    if (m_serverMode) {
+        if (!m_certPath.empty() && !m_keyPath.empty()) {
+            if (SSL_CTX_use_certificate_file(m_sslCtx, m_certPath.c_str(), SSL_FILETYPE_PEM) <= 0) {
+                SSL_CTX_free(m_sslCtx);
+                m_sslCtx = nullptr;
+                m_ownsSslCtx = false;
+                throw WebSocketException("Failed to load certificate file");
+            }
+            
+            if (SSL_CTX_use_PrivateKey_file(m_sslCtx, m_keyPath.c_str(), SSL_FILETYPE_PEM) <= 0) {
+                SSL_CTX_free(m_sslCtx);
+                m_sslCtx = nullptr;
+                m_ownsSslCtx = false;
+                throw WebSocketException("Failed to load private key file");
+            }
+            
+            if (!SSL_CTX_check_private_key(m_sslCtx)) {
+                SSL_CTX_free(m_sslCtx);
+                m_sslCtx = nullptr;
+                m_ownsSslCtx = false;
+                throw WebSocketException("Private key does not match certificate");
+            }
+        }
+    } else {
+        // Client mode: set verification mode
+        if (m_tlsVerify) {
+            SSL_CTX_set_verify(m_sslCtx, SSL_VERIFY_PEER, nullptr);
+            SSL_CTX_set_default_verify_paths(m_sslCtx);
+        } else {
+            SSL_CTX_set_verify(m_sslCtx, SSL_VERIFY_NONE, nullptr);
+        }
+    }
+}
+
+void WebSocketTransport::cleanupTLS() {
+    // Free SSL object if we have one
+    if (m_ssl != nullptr) {
+        SSL_free(m_ssl);
+        m_ssl = nullptr;
+    }
+    
+    // Free SSL context only if we own it
+    if (m_sslCtx != nullptr && m_ownsSslCtx) {
+        SSL_CTX_free(m_sslCtx);
+        m_sslCtx = nullptr;
+    }
+    
+    m_ownsSslCtx = false;
+}
+
+void WebSocketTransport::performTLSHandshake() {
+    m_ssl = SSL_new(m_sslCtx);
+    if (m_ssl == nullptr) {
+        throw WebSocketException("Failed to create SSL object");
+    }
+    
+    SSL_set_fd(m_ssl, m_socketFd);
+    
+    // Set SNI hostname for TLS (required by many servers)
+    if (!m_host.empty()) {
+        SSL_set_tlsext_host_name(m_ssl, m_host.c_str());
+    }
+    
+    // Perform TLS handshake
+    if (SSL_connect(m_ssl) <= 0) {
+        unsigned long err = ERR_get_error();
+        char err_buf[256];
+        ERR_error_string_n(err, err_buf, sizeof(err_buf));
+        SSL_free(m_ssl);
+        m_ssl = nullptr;
+        throw WebSocketException("TLS handshake failed: " + std::string(err_buf));
+    }
+}
+
+void WebSocketTransport::performTLSAccept() {
+    if (SSL_accept(m_ssl) <= 0) {
+        unsigned long err = ERR_get_error();
+        char err_buf[256];
+        ERR_error_string_n(err, err_buf, sizeof(err_buf));
+        throw WebSocketException("TLS accept failed: " + std::string(err_buf));
     }
 }
 
@@ -749,19 +988,37 @@ bool WebSocketTransport::receiveFrame(std::vector<U8>& frame_data, WebSocketOpco
 void WebSocketTransport::socketSend(const U8* data, size_t size) {
     size_t total_sent = 0;
     while (total_sent < size) {
-        auto sent = platform_send(m_socketFd, data + total_sent, size - total_sent);
-        if (sent < 0) {
-            if (is_eintr()) {
-                continue;
-            }
-            if (is_ewouldblock()) {
-                if (!m_blocking) {
-                    throw WebSocketException("Would block on non-blocking socket");
+        int sent;
+        if (m_ssl != nullptr) {
+            // Use SSL_write for TLS connections
+            sent = SSL_write(m_ssl, data + total_sent, static_cast<int>(size - total_sent));
+            if (sent <= 0) {
+                int ssl_error = SSL_get_error(m_ssl, sent);
+                if (ssl_error == SSL_ERROR_WANT_WRITE || ssl_error == SSL_ERROR_WANT_READ) {
+                    if (!m_blocking) {
+                        throw WebSocketException("Would block on non-blocking socket");
+                    }
+                    continue;
                 }
-                continue;
+                m_state = WebSocketState::Error;
+                throw WebSocketException("Failed to send TLS data");
             }
-            m_state = WebSocketState::Error;
-            throw WebSocketException("Failed to send data: " + std::string(get_error_string()));
+        } else {
+            // Use regular socket send
+            sent = platform_send(m_socketFd, data + total_sent, size - total_sent);
+            if (sent < 0) {
+                if (is_eintr()) {
+                    continue;
+                }
+                if (is_ewouldblock()) {
+                    if (!m_blocking) {
+                        throw WebSocketException("Would block on non-blocking socket");
+                    }
+                    continue;
+                }
+                m_state = WebSocketState::Error;
+                throw WebSocketException("Failed to send data: " + std::string(get_error_string()));
+            }
         }
         total_sent += sent;
     }
@@ -770,23 +1027,45 @@ void WebSocketTransport::socketSend(const U8* data, size_t size) {
 void WebSocketTransport::socketReceive(U8* data, size_t size) {
     size_t total_received = 0;
     while (total_received < size) {
-        auto received = platform_recv(m_socketFd, data + total_received, size - total_received);
-        if (received < 0) {
-            if (is_eintr()) {
-                continue;
-            }
-            if (is_ewouldblock()) {
-                if (!m_blocking) {
-                    throw WebSocketException("Would block on non-blocking socket");
+        int received;
+        if (m_ssl != nullptr) {
+            // Use SSL_read for TLS connections
+            received = SSL_read(m_ssl, data + total_received, static_cast<int>(size - total_received));
+            if (received <= 0) {
+                int ssl_error = SSL_get_error(m_ssl, received);
+                if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE) {
+                    if (!m_blocking) {
+                        throw WebSocketException("Would block on non-blocking socket");
+                    }
+                    continue;
                 }
-                continue;
+                if (ssl_error == SSL_ERROR_ZERO_RETURN) {
+                    m_state = WebSocketState::Disconnected;
+                    throw WebSocketException("Connection closed by peer");
+                }
+                m_state = WebSocketState::Error;
+                throw WebSocketException("Failed to receive TLS data");
             }
-            m_state = WebSocketState::Error;
-            throw WebSocketException("Failed to receive data: " + std::string(get_error_string()));
-        }
-        if (received == 0) {
-            m_state = WebSocketState::Disconnected;
-            throw WebSocketException("Connection closed by peer");
+        } else {
+            // Use regular socket receive
+            received = platform_recv(m_socketFd, data + total_received, size - total_received);
+            if (received < 0) {
+                if (is_eintr()) {
+                    continue;
+                }
+                if (is_ewouldblock()) {
+                    if (!m_blocking) {
+                        throw WebSocketException("Would block on non-blocking socket");
+                    }
+                    continue;
+                }
+                m_state = WebSocketState::Error;
+                throw WebSocketException("Failed to receive data: " + std::string(get_error_string()));
+            }
+            if (received == 0) {
+                m_state = WebSocketState::Disconnected;
+                throw WebSocketException("Connection closed by peer");
+            }
         }
         total_received += received;
     }
