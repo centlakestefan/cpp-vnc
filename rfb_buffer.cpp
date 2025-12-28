@@ -3,7 +3,7 @@
 namespace rfb {
 
 // Byte order conversion utilities
-namespace byte_order {
+namespace byteorder {
     U16 toNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
@@ -52,19 +52,19 @@ void Buffer::writeU8(U8 value) {
 }
 
 void Buffer::writeU16(U16 value) {
-    U16 network_value = byte_order::toNetworkU16(value);
+    U16 network_value = byteorder::toNetworkU16(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(U16));
 }
 
 void Buffer::writeU32(U32 value) {
-    U32 network_value = byte_order::toNetworkU32(value);
+    U32 network_value = byteorder::toNetworkU32(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(U32));
 }
 
 void Buffer::writeS32(S32 value) {
-    S32 network_value = byte_order::toNetworkS32(value);
+    S32 network_value = byteorder::toNetworkS32(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(S32));
 }
@@ -93,7 +93,7 @@ U16 Buffer::readU16() {
     U16 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U16));
     m_readPos += sizeof(U16);
-    return byte_order::fromNetworkU16(network_value);
+    return byteorder::fromNetworkU16(network_value);
 }
 
 U32 Buffer::readU32() {
@@ -101,7 +101,7 @@ U32 Buffer::readU32() {
     U32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U32));
     m_readPos += sizeof(U32);
-    return byte_order::fromNetworkU32(network_value);
+    return byteorder::fromNetworkU32(network_value);
 }
 
 S32 Buffer::readS32() {
@@ -109,7 +109,7 @@ S32 Buffer::readS32() {
     S32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(S32));
     m_readPos += sizeof(S32);
-    return byte_order::fromNetworkS32(network_value);
+    return byteorder::fromNetworkS32(network_value);
 }
 
 void Buffer::readBytes(U8* dest, size_t size) {
@@ -134,21 +134,21 @@ U16 Buffer::peekU16() const {
     checkReadBounds(sizeof(U16));
     U16 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U16));
-    return byte_order::fromNetworkU16(network_value);
+    return byteorder::fromNetworkU16(network_value);
 }
 
 U32 Buffer::peekU32() const {
     checkReadBounds(sizeof(U32));
     U32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U32));
-    return byte_order::fromNetworkU32(network_value);
+    return byteorder::fromNetworkU32(network_value);
 }
 
 S32 Buffer::peekS32() const {
     checkReadBounds(sizeof(S32));
     S32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(S32));
-    return byte_order::fromNetworkS32(network_value);
+    return byteorder::fromNetworkS32(network_value);
 }
 
 void Buffer::setPosition(size_t pos) {

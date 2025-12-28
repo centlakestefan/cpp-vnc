@@ -66,7 +66,7 @@ private:
 };
 
 // Utility functions for byte order conversion
-namespace byte_order {
+namespace byteorder {
     U16 toNetworkU16(U16 value);
     U32 toNetworkU32(U32 value);
     S32 toNetworkS32(S32 value);
