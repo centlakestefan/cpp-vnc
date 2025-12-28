@@ -43,7 +43,7 @@ struct ClientCallbacks {
 
 class Client {
 public:
-    Client();
+    Client(TransportType tt = TransportType::TCP);
     ~Client();
     
     // Disable copy

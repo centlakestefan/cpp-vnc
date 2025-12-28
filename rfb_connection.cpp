@@ -40,10 +40,12 @@ TCPTransport& TCPTransport::operator=(TCPTransport&& other) noexcept {
     return *this;
 }
 
-void TCPTransport::connect(const std::string& host, U16 port) {
+void TCPTransport::connect(const std::string& host, U16 display_number) {
     if (m_state != ConnectionState::Disconnected) {
         throw ConnectionException("Connection already established");
     }
+
+    U16 port = 5900 + display_number;
 
     m_state = ConnectionState::Connecting;
 

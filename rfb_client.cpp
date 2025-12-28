@@ -39,8 +39,8 @@ namespace {
     }
 }
 
-Client::Client()
-    : m_connection(createTransport(TransportType::TCP)),
+Client::Client(TransportType tt)
+    : m_connection(createTransport(tt)),
       m_connected(false),
       m_zrleStream(nullptr),
       m_zrleStreamInitialized(false) {
@@ -92,9 +92,8 @@ void Client::connect(const std::string& host, U16 display_number, const std::str
     }
     
     try {
-        // Connect to server (port 5900+N)
-        U16 port = 5900 + display_number;
-        m_connection->connect(host, port);
+        // Connect to server
+        m_connection->connect(host, display_number);
         
         // Perform handshake
         performHandshake(password);

@@ -38,11 +38,12 @@
     <ClCompile Include="rfb_security.cpp" />
     <ClCompile Include="rfb_server.cpp" />
     <ClCompile Include="rfb_server_messages.cpp" />
+    <ClCompile Include="rfb_transport.cpp" />
     <ClCompile Include="server_example.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>18.0</VCProjectVersion>
-    <ProjectGuid>{E00D57CE-767D-3137-5E04-5512AA225551}</ProjectGuid>
+    <ProjectGuid>{A4322E3F-5F6B-426F-A898-8277C5FC5417}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
