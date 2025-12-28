@@ -13,7 +13,7 @@
 
 // Forward declare z_stream from zlib
 struct z_stream_s;
-typedef struct z_stream_s z_stream;
+using z_stream = struct z_stream_s;
 
 namespace rfb {
 
