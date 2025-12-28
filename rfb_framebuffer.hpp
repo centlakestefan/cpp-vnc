@@ -50,12 +50,12 @@ public:
     // Dimensions
     U16 width() const { return m_width; }
     U16 height() const { return m_height; }
-    const PixelFormat& pixel_format() const { return m_format; }
+    const PixelFormat& pixelFormat() const { return m_format; }
     
     // Pixel access - single pixel operations
     // Coordinates are (x, y) where (0, 0) is top-left
-    U32 get_pixel(U16 x, U16 y) const;
-    void set_pixel(U16 x, U16 y, U32 pixel);
+    U32 getPixel(U16 x, U16 y) const;
+    void setPixel(U16 x, U16 y, U32 pixel);
     
     // Direct access to pixel buffer (row-major order)
     const std::vector<U32>& pixels() const { return m_pixels; }
@@ -63,33 +63,33 @@ public:
     
     // Rectangle operations - copy rectangle data
     // Get pixels from a rectangle region
-    std::vector<U32> get_rectangle(U16 x, U16 y, U16 w, U16 h) const;
+    std::vector<U32> getRectangle(U16 x, U16 y, U16 w, U16 h) const;
     
     // Set pixels in a rectangle region
-    void set_rectangle(U16 x, U16 y, U16 w, U16 h, const std::vector<U32>& pixels);
+    void setRectangle(U16 x, U16 y, U16 w, U16 h, const std::vector<U32>& pixels);
     
     // Copy rectangle from one location to another within the framebuffer
-    void copy_rectangle(U16 src_x, U16 src_y, U16 dst_x, U16 dst_y, U16 w, U16 h);
+    void copyRectangle(U16 src_x, U16 src_y, U16 dst_x, U16 dst_y, U16 w, U16 h);
     
     // Fill rectangle with a single color
-    void fill_rectangle(U16 x, U16 y, U16 w, U16 h, U32 color);
+    void fillRectangle(U16 x, U16 y, U16 w, U16 h, U32 color);
     
     // Dirty region tracking for efficient updates
     // Mark a region as dirty (needs to be sent to clients)
-    void mark_dirty(U16 x, U16 y, U16 w, U16 h);
-    void mark_dirty(const Rectangle& rect);
+    void markDirty(U16 x, U16 y, U16 w, U16 h);
+    void markDirty(const Rectangle& rect);
     
     // Mark entire framebuffer as dirty
-    void mark_all_dirty();
+    void markAllDirty();
     
     // Get all dirty regions
-    const std::set<Rectangle>& get_dirty_regions() const { return m_dirtyRegions; }
+    const std::set<Rectangle>& getDirtyRegions() const { return m_dirtyRegions; }
     
     // Clear all dirty regions
-    void clear_dirty_regions();
+    void clearDirtyRegions();
     
     // Check if there are any dirty regions
-    bool has_dirty_regions() const { return !m_dirtyRegions.empty(); }
+    bool hasDirtyRegions() const { return !m_dirtyRegions.empty(); }
     
     // Clear framebuffer to a single color
     void clear(U32 color = 0);
@@ -105,11 +105,11 @@ private:
     std::set<Rectangle> m_dirtyRegions;
     
     // Helper to check bounds
-    void check_bounds(U16 x, U16 y) const;
-    void check_rectangle_bounds(U16 x, U16 y, U16 w, U16 h) const;
+    void checkBounds(U16 x, U16 y) const;
+    void checkRectangleBounds(U16 x, U16 y, U16 w, U16 h) const;
     
     // Helper to calculate pixel index
-    size_t pixel_index(U16 x, U16 y) const {
+    size_t pixelIndex(U16 x, U16 y) const {
         return static_cast<size_t>(y) * m_width + x;
     }
 };

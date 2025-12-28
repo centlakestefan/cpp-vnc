@@ -5,7 +5,7 @@
 
 namespace rfb {
 
-std::unique_ptr<Transport> create_transport(TransportType type) {
+std::unique_ptr<Transport> createTransport(TransportType type) {
     switch (type) {
         case TransportType::TCP:
             return std::make_unique<TCPTransport>();

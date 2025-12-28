@@ -27,7 +27,7 @@ struct RRESubrect {
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Encoded data as byte vector
-std::vector<U8> encode_rre(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
+std::vector<U8> encodeRre(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
 
 // Decode pixel data from RRE encoding
 // Parameters:
@@ -36,7 +36,7 @@ std::vector<U8> encode_rre(const std::vector<U32>& pixels, U16 width, U16 height
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Decoded pixel values (width * height pixels)
-std::vector<U32> decode_rre(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
+std::vector<U32> decodeRre(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
 
 }
 

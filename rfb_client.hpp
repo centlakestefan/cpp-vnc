@@ -20,25 +20,25 @@ namespace rfb {
 // Event callbacks for client
 struct ClientCallbacks {
     // Called when framebuffer update is received
-    std::function<void(const FramebufferUpdateMsg&)> on_framebuffer_update;
+    std::function<void(const FramebufferUpdateMsg&)> onFramebufferUpdate;
     
     // Called when color map entries are set
-    std::function<void(const SetColorMapEntriesMsg&)> on_color_map_entries;
+    std::function<void(const SetColorMapEntriesMsg&)> onColorMapEntries;
     
     // Called when bell is received
-    std::function<void()> on_bell;
+    std::function<void()> onBell;
     
     // Called when server cut text is received
-    std::function<void(const std::string&)> on_server_cut_text;
+    std::function<void(const std::string&)> onServerCutText;
     
     // Called when connection is established
-    std::function<void(const ServerInit&)> on_connected;
+    std::function<void(const ServerInit&)> onConnected;
     
     // Called when connection is closed
-    std::function<void()> on_disconnected;
+    std::function<void()> onDisconnected;
     
     // Called when error occurs
-    std::function<void(const std::string&)> on_error;
+    std::function<void(const std::string&)> onError;
 };
 
 class Client {
@@ -53,32 +53,32 @@ public:
     // Connection management
     void connect(const std::string& host, U16 display_number, const std::string& password = "");
     void disconnect();
-    bool is_connected() const;
+    bool isConnected() const;
     
     // Set event callbacks
-    void set_callbacks(const ClientCallbacks& callbacks);
+    void setCallbacks(const ClientCallbacks& callbacks);
     
     // Get server information
-    const ServerInit& server_info() const { return m_serverInit; }
+    const ServerInit& serverInfo() const { return m_serverInit; }
     
     // Send client-to-server messages
-    void set_pixel_format(const PixelFormat& format);
-    void set_encodings(const std::vector<S32>& encodings);
-    void request_framebuffer_update(U16 x, U16 y, U16 width, U16 height, bool incremental);
-    void send_key_event(U32 key, bool down);
-    void send_pointer_event(U8 button_mask, U16 x, U16 y);
-    void send_cut_text(const std::string& text);
+    void setPixelFormat(const PixelFormat& format);
+    void setEncodings(const std::vector<S32>& encodings);
+    void requestFramebufferUpdate(U16 x, U16 y, U16 width, U16 height, bool incremental);
+    void sendKeyEvent(U32 key, bool down);
+    void sendPointerEvent(U8 button_mask, U16 x, U16 y);
+    void sendCutText(const std::string& text);
 
     // Convenience functions
-    void send_ctrl_alt_delete();
+    void sendCtrlAltDelete();
     
     // Process incoming messages (non-blocking)
     // Returns true if a message was processed, false if no message available
-    bool process_message();
+    bool processMessage();
     
     // Process messages in a loop with timeout (blocking)
     // Returns false when connection is closed
-    void run_event_loop();
+    void runEventLoop();
 
 private:
     std::unique_ptr<Transport> m_connection;
@@ -92,24 +92,24 @@ private:
     bool m_zrleStreamInitialized;
 
     // Handshake process
-    void perform_handshake(const std::string& password);
-    void protocol_version_handshake();
-    void security_handshake(const std::string& password);
-    void initialization_handshake();
+    void performHandshake(const std::string& password);
+    void protocolVersionHandshake();
+    void securityHandshake(const std::string& password);
+    void initializationHandshake();
 
     // Message parsing
-    void parse_framebuffer_update();
-    void parse_set_color_map_entries();
-    void parse_bell();
-    void parse_server_cut_text();
+    void parseFramebufferUpdate();
+    void parseSetColorMapEntries();
+    void parseBell();
+    void parseServerCutText();
 
     // ZRLE stream management
-    void init_zrle_stream();
-    void reset_zrle_stream();
-    std::vector<U8> decompress_zrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size);
+    void initZrleStream();
+    void resetZrleStream();
+    std::vector<U8> decompressZrle(const U8* compressed_data, U32 compressed_length, size_t estimated_size);
 
     // Helper to read exact number of bytes
-    std::vector<U8> read_bytes(size_t count);
+    std::vector<U8> readBytes(size_t count);
 };
 
 }

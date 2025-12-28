@@ -17,7 +17,7 @@ namespace rfb {
 //   height: Height of the cursor in pixels
 //   format: Pixel format describing the pixel data
 // Returns: Encoded cursor data (width*height*bytesPerPixel bytes + div(width+7,8)*height bytes)
-std::vector<U8> encode_cursor(const std::vector<U32>& cursor_pixels, U16 width, U16 height, const PixelFormat& format);
+std::vector<U8> encodeCursor(const std::vector<U32>& cursor_pixels, U16 width, U16 height, const PixelFormat& format);
 
 // Decode Cursor pseudo-encoding data
 // Parameters:
@@ -27,7 +27,7 @@ std::vector<U8> encode_cursor(const std::vector<U32>& cursor_pixels, U16 width, 
 //   format: Pixel format describing the pixel data
 //   cursor_pixels: Output parameter for decoded cursor pixel values (width * height pixels)
 //   bitmask: Output parameter for decoded bitmask (div(width+7,8)*height bytes)
-void decode_cursor(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format, 
+void decodeCursor(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format, 
                    std::vector<U32>& cursor_pixels, std::vector<U8>& bitmask);
 
 // DesktopSize pseudo-encoding (type -223) - client capability for desktop size changes
