@@ -4,7 +4,7 @@ namespace rfb {
 
 std::vector<U8> encode_cursor(const std::vector<U32>& cursor_pixels, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
     // Calculate pixel data size
     size_t pixel_data_size = width * height * bytes_per_pixel;
@@ -27,14 +27,14 @@ std::vector<U8> encode_cursor(const std::vector<U32>& cursor_pixels, U16 width, 
         U32 blue = pixel & 0xFF;
         
         // Scale to pixel format max values
-        red = (red * format.red_max) / 255;
-        green = (green * format.green_max) / 255;
-        blue = (blue * format.blue_max) / 255;
+        red = (red * format.redMax) / 255;
+        green = (green * format.greenMax) / 255;
+        blue = (blue * format.blueMax) / 255;
         
         // Shift to proper positions
-        U32 encoded_pixel = (red << format.red_shift) | 
-                           (green << format.green_shift) | 
-                           (blue << format.blue_shift);
+        U32 encoded_pixel = (red << format.redShift) | 
+                           (green << format.greenShift) | 
+                           (blue << format.blueShift);
         
         // Write pixel value in big-endian byte order
         if (bytes_per_pixel == 4) {
@@ -61,7 +61,7 @@ std::vector<U8> encode_cursor(const std::vector<U32>& cursor_pixels, U16 width, 
 void decode_cursor(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format,
                    std::vector<U32>& cursor_pixels, std::vector<U8>& bitmask) {
     // Calculate bytes per pixel
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
     // Calculate pixel data size
     size_t pixel_data_size = width * height * bytes_per_pixel;
@@ -96,14 +96,14 @@ void decode_cursor(const std::vector<U8>& data, U16 width, U16 height, const Pix
         }
         
         // Extract color components
-        U32 red = (encoded_pixel >> format.red_shift) & format.red_max;
-        U32 green = (encoded_pixel >> format.green_shift) & format.green_max;
-        U32 blue = (encoded_pixel >> format.blue_shift) & format.blue_max;
+        U32 red = (encoded_pixel >> format.redShift) & format.redMax;
+        U32 green = (encoded_pixel >> format.greenShift) & format.greenMax;
+        U32 blue = (encoded_pixel >> format.blueShift) & format.blueMax;
         
         // Scale to 8-bit values
-        red = (red * 255) / format.red_max;
-        green = (green * 255) / format.green_max;
-        blue = (blue * 255) / format.blue_max;
+        red = (red * 255) / format.redMax;
+        green = (green * 255) / format.greenMax;
+        blue = (blue * 255) / format.blueMax;
         
         // Store as RGBA (with full alpha)
         cursor_pixels[i] = 0xFF000000 | (red << 16) | (green << 8) | blue;

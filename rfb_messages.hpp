@@ -10,7 +10,7 @@ namespace rfb {
 
 // SetPixelFormat message (type 0)
 struct SetPixelFormatMsg {
-    PixelFormat pixel_format;
+    PixelFormat pixelFormat;
     
     static constexpr U8 MESSAGE_TYPE = 0;
     static constexpr size_t SIZE = 20; // 1 byte type + 3 bytes padding + 16 bytes pixel format
@@ -27,8 +27,8 @@ struct SetEncodingsMsg {
 // FramebufferUpdateRequest message (type 3)
 struct FramebufferUpdateRequestMsg {
     U8 incremental;
-    U16 x_position;
-    U16 y_position;
+    U16 xPosition;
+    U16 yPosition;
     U16 width;
     U16 height;
     
@@ -38,7 +38,7 @@ struct FramebufferUpdateRequestMsg {
 
 // KeyEvent message (type 4)
 struct KeyEventMsg {
-    U8 down_flag;
+    U8 downFlag;
     U32 key;
     
     static constexpr U8 MESSAGE_TYPE = 4;
@@ -47,9 +47,9 @@ struct KeyEventMsg {
 
 // PointerEvent message (type 5)
 struct PointerEventMsg {
-    U8 button_mask;
-    U16 x_position;
-    U16 y_position;
+    U8 buttonMask;
+    U16 xPosition;
+    U16 yPosition;
     
     static constexpr U8 MESSAGE_TYPE = 5;
     static constexpr size_t SIZE = 6; // 1 byte type + 1 byte button_mask + 2*2 bytes coordinates

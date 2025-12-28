@@ -3,40 +3,40 @@
 namespace rfb {
 
 U16 extract_red(U32 pixel, const PixelFormat& format) {
-    if (!format.true_color_flag) {
+    if (!format.trueColorFlag) {
         return 0;
     }
-    return (pixel >> format.red_shift) & format.red_max;
+    return (pixel >> format.redShift) & format.redMax;
 }
 
 U16 extract_green(U32 pixel, const PixelFormat& format) {
-    if (!format.true_color_flag) {
+    if (!format.trueColorFlag) {
         return 0;
     }
-    return (pixel >> format.green_shift) & format.green_max;
+    return (pixel >> format.greenShift) & format.greenMax;
 }
 
 U16 extract_blue(U32 pixel, const PixelFormat& format) {
-    if (!format.true_color_flag) {
+    if (!format.trueColorFlag) {
         return 0;
     }
-    return (pixel >> format.blue_shift) & format.blue_max;
+    return (pixel >> format.blueShift) & format.blueMax;
 }
 
 U32 create_pixel(U16 red, U16 green, U16 blue, const PixelFormat& format) {
-    if (!format.true_color_flag) {
+    if (!format.trueColorFlag) {
         return 0;
     }
     
     // Clamp values to max
-    if (red > format.red_max) red = format.red_max;
-    if (green > format.green_max) green = format.green_max;
-    if (blue > format.blue_max) blue = format.blue_max;
+    if (red > format.redMax) red = format.redMax;
+    if (green > format.greenMax) green = format.greenMax;
+    if (blue > format.blueMax) blue = format.blueMax;
     
     U32 pixel = 0;
-    pixel |= (static_cast<U32>(red) << format.red_shift);
-    pixel |= (static_cast<U32>(green) << format.green_shift);
-    pixel |= (static_cast<U32>(blue) << format.blue_shift);
+    pixel |= (static_cast<U32>(red) << format.redShift);
+    pixel |= (static_cast<U32>(green) << format.greenShift);
+    pixel |= (static_cast<U32>(blue) << format.blueShift);
     
     return pixel;
 }
@@ -48,14 +48,14 @@ U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
     U16 blue = extract_blue(pixel, from);
     
     // Scale color components to target format
-    if (from.red_max != to.red_max && from.red_max > 0) {
-        red = (red * to.red_max) / from.red_max;
+    if (from.redMax != to.redMax && from.redMax > 0) {
+        red = (red * to.redMax) / from.redMax;
     }
-    if (from.green_max != to.green_max && from.green_max > 0) {
-        green = (green * to.green_max) / from.green_max;
+    if (from.greenMax != to.greenMax && from.greenMax > 0) {
+        green = (green * to.greenMax) / from.greenMax;
     }
-    if (from.blue_max != to.blue_max && from.blue_max > 0) {
-        blue = (blue * to.blue_max) / from.blue_max;
+    if (from.blueMax != to.blueMax && from.blueMax > 0) {
+        blue = (blue * to.blueMax) / from.blueMax;
     }
     
     // Create pixel in target format
@@ -64,16 +64,16 @@ U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
 
 PixelFormat pixel_format_rgb888() {
     PixelFormat format{};
-    format.bits_per_pixel = 32;
+    format.bitsPerPixel = 32;
     format.depth = 24;
-    format.big_endian_flag = 0;
-    format.true_color_flag = 1;
-    format.red_max = 255;
-    format.green_max = 255;
-    format.blue_max = 255;
-    format.red_shift = 16;
-    format.green_shift = 8;
-    format.blue_shift = 0;
+    format.bigEndianFlag = 0;
+    format.trueColorFlag = 1;
+    format.redMax = 255;
+    format.greenMax = 255;
+    format.blueMax = 255;
+    format.redShift = 16;
+    format.greenShift = 8;
+    format.blueShift = 0;
     format.padding[0] = 0;
     format.padding[1] = 0;
     format.padding[2] = 0;
@@ -82,16 +82,16 @@ PixelFormat pixel_format_rgb888() {
 
 PixelFormat pixel_format_rgb565() {
     PixelFormat format{};
-    format.bits_per_pixel = 16;
+    format.bitsPerPixel = 16;
     format.depth = 16;
-    format.big_endian_flag = 0;
-    format.true_color_flag = 1;
-    format.red_max = 31;
-    format.green_max = 63;
-    format.blue_max = 31;
-    format.red_shift = 11;
-    format.green_shift = 5;
-    format.blue_shift = 0;
+    format.bigEndianFlag = 0;
+    format.trueColorFlag = 1;
+    format.redMax = 31;
+    format.greenMax = 63;
+    format.blueMax = 31;
+    format.redShift = 11;
+    format.greenShift = 5;
+    format.blueShift = 0;
     format.padding[0] = 0;
     format.padding[1] = 0;
     format.padding[2] = 0;
@@ -100,16 +100,16 @@ PixelFormat pixel_format_rgb565() {
 
 PixelFormat pixel_format_rgb555() {
     PixelFormat format{};
-    format.bits_per_pixel = 16;
+    format.bitsPerPixel = 16;
     format.depth = 15;
-    format.big_endian_flag = 0;
-    format.true_color_flag = 1;
-    format.red_max = 31;
-    format.green_max = 31;
-    format.blue_max = 31;
-    format.red_shift = 10;
-    format.green_shift = 5;
-    format.blue_shift = 0;
+    format.bigEndianFlag = 0;
+    format.trueColorFlag = 1;
+    format.redMax = 31;
+    format.greenMax = 31;
+    format.blueMax = 31;
+    format.redShift = 10;
+    format.greenShift = 5;
+    format.blueShift = 0;
     format.padding[0] = 0;
     format.padding[1] = 0;
     format.padding[2] = 0;
@@ -118,16 +118,16 @@ PixelFormat pixel_format_rgb555() {
 
 PixelFormat pixel_format_rgb8() {
     PixelFormat format{};
-    format.bits_per_pixel = 8;
+    format.bitsPerPixel = 8;
     format.depth = 8;
-    format.big_endian_flag = 0;
-    format.true_color_flag = 1;
-    format.red_max = 7;
-    format.green_max = 7;
-    format.blue_max = 3;
-    format.red_shift = 5;
-    format.green_shift = 2;
-    format.blue_shift = 0;
+    format.bigEndianFlag = 0;
+    format.trueColorFlag = 1;
+    format.redMax = 7;
+    format.greenMax = 7;
+    format.blueMax = 3;
+    format.redShift = 5;
+    format.greenShift = 2;
+    format.blueShift = 0;
     format.padding[0] = 0;
     format.padding[1] = 0;
     format.padding[2] = 0;

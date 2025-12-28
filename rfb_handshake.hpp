@@ -18,7 +18,7 @@ struct ProtocolVersion {
 // Security handshake - server sends list of supported security types
 struct SecurityTypes {
     std::vector<SecurityType> types;
-    std::string failure_reason; // Only present if types is empty (connection failed)
+    std::string failureReason; // Only present if types is empty (connection failed)
 };
 
 // Security handshake - client selects a security type
@@ -34,16 +34,16 @@ struct SecurityResult {
 
 // ClientInit message
 struct ClientInit {
-    U8 shared_flag;
+    U8 sharedFlag;
     
     static constexpr size_t SIZE = 1;
 };
 
 // ServerInit message
 struct ServerInit {
-    U16 framebuffer_width;
-    U16 framebuffer_height;
-    PixelFormat pixel_format;
+    U16 framebufferWidth;
+    U16 framebufferHeight;
+    PixelFormat pixelFormat;
     std::string name;
     
     size_t size() const { return 2 + 2 + 16 + 4 + name.length(); }

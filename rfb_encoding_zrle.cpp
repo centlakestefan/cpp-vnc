@@ -13,22 +13,22 @@ namespace {
     // Calculate bytes per CPIXEL according to ZRLE/TRLE spec
     U8 get_bytes_per_cpixel(const PixelFormat& format) {
         // Special case for 32bpp true color with depth <= 24
-        if (format.true_color_flag && 
-            format.bits_per_pixel == 32 && 
+        if (format.trueColorFlag && 
+            format.bitsPerPixel == 32 && 
             format.depth <= 24) {
             // Check if RGB fits in 3 bytes (either low or high 3 bytes)
             // Calculate the highest bit used by any color channel
-            U8 red_high = format.red_shift;
-            U8 green_high = format.green_shift;
-            U8 blue_high = format.blue_shift;
+            U8 red_high = format.redShift;
+            U8 green_high = format.greenShift;
+            U8 blue_high = format.blueShift;
             
             // Count bits needed for each channel (based on max values)
             U8 red_bits = 0;
-            for (U16 v = format.red_max; v > 0; v >>= 1) ++red_bits;
+            for (U16 v = format.redMax; v > 0; v >>= 1) ++red_bits;
             U8 green_bits = 0;
-            for (U16 v = format.green_max; v > 0; v >>= 1) ++green_bits;
+            for (U16 v = format.greenMax; v > 0; v >>= 1) ++green_bits;
             U8 blue_bits = 0;
-            for (U16 v = format.blue_max; v > 0; v >>= 1) ++blue_bits;
+            for (U16 v = format.blueMax; v > 0; v >>= 1) ++blue_bits;
             
             U8 red_end = red_high + red_bits;
             U8 green_end = green_high + green_bits;
@@ -42,7 +42,7 @@ namespace {
                 return 3;
             }
         }
-        return format.bits_per_pixel / 8;
+        return format.bitsPerPixel / 8;
     }
     
     // Convert U32 pixel to CPIXEL bytes
@@ -50,7 +50,7 @@ namespace {
         // For standard pixel formats, write according to endianness
         if (bytes_per_cpixel == 3) {
             // Special 3-byte format - use least significant 3 bytes
-            if (format.big_endian_flag) {
+            if (format.bigEndianFlag) {
                 bytes[0] = static_cast<U8>((pixel >> 16) & 0xFF);
                 bytes[1] = static_cast<U8>((pixel >> 8) & 0xFF);
                 bytes[2] = static_cast<U8>(pixel & 0xFF);
@@ -59,7 +59,7 @@ namespace {
                 bytes[1] = static_cast<U8>((pixel >> 8) & 0xFF);
                 bytes[2] = static_cast<U8>((pixel >> 16) & 0xFF);
             }
-        } else if (format.big_endian_flag) {
+        } else if (format.bigEndianFlag) {
             switch (bytes_per_cpixel) {
                 case 1:
                     bytes[0] = static_cast<U8>(pixel & 0xFF);
@@ -109,7 +109,7 @@ namespace {
                         (static_cast<U32>(bytes[1]) << 8) |
                         (static_cast<U32>(bytes[2]) << 16);
             }
-        } else if (format.big_endian_flag) {
+        } else if (format.bigEndianFlag) {
             switch (bytes_per_cpixel) {
                 case 1:
                     pixel = bytes[0];

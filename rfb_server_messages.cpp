@@ -25,7 +25,7 @@ namespace {
 size_t FramebufferUpdateMsg::size() const {
     size_t total = 4; // 1 byte type + 1 byte padding + 2 bytes number_of_rectangles
     for (const auto& rect : rectangles) {
-        total += Rectangle::HEADER_SIZE + rect.pixel_data.size();
+        total += Rectangle::HEADER_SIZE + rect.pixelData.size();
     }
     return total;
 }
@@ -48,12 +48,12 @@ std::vector<U8> serialize(const FramebufferUpdateMsg& msg) {
     // Rectangles
     for (const auto& rect : msg.rectangles) {
         // X position
-        U16 x_pos = to_network_u16(rect.x_position);
+        U16 x_pos = to_network_u16(rect.xPosition);
         std::memcpy(&buffer[offset], &x_pos, sizeof(U16));
         offset += sizeof(U16);
         
         // Y position
-        U16 y_pos = to_network_u16(rect.y_position);
+        U16 y_pos = to_network_u16(rect.yPosition);
         std::memcpy(&buffer[offset], &y_pos, sizeof(U16));
         offset += sizeof(U16);
         
@@ -68,13 +68,13 @@ std::vector<U8> serialize(const FramebufferUpdateMsg& msg) {
         offset += sizeof(U16);
         
         // Encoding type
-        S32 enc = to_network_s32(rect.encoding_type);
+        S32 enc = to_network_s32(rect.encodingType);
         std::memcpy(&buffer[offset], &enc, sizeof(S32));
         offset += sizeof(S32);
         
         // Pixel data
-        std::memcpy(&buffer[offset], rect.pixel_data.data(), rect.pixel_data.size());
-        offset += rect.pixel_data.size();
+        std::memcpy(&buffer[offset], rect.pixelData.data(), rect.pixelData.size());
+        offset += rect.pixelData.size();
     }
     
     return buffer;
@@ -91,7 +91,7 @@ std::vector<U8> serialize(const SetColorMapEntriesMsg& msg) {
     buffer[offset++] = 0;
     
     // First color
-    U16 first_color = to_network_u16(msg.first_color);
+    U16 first_color = to_network_u16(msg.firstColor);
     std::memcpy(&buffer[offset], &first_color, sizeof(U16));
     offset += sizeof(U16);
     

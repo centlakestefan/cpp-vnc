@@ -46,16 +46,16 @@ enum class EncodingType : S32 {
 };
 
 struct PixelFormat {
-    U8 bits_per_pixel;
+    U8 bitsPerPixel;
     U8 depth;
-    U8 big_endian_flag;
-    U8 true_color_flag;
-    U16 red_max;
-    U16 green_max;
-    U16 blue_max;
-    U8 red_shift;
-    U8 green_shift;
-    U8 blue_shift;
+    U8 bigEndianFlag;
+    U8 trueColorFlag;
+    U16 redMax;
+    U16 greenMax;
+    U16 blueMax;
+    U8 redShift;
+    U8 greenShift;
+    U8 blueShift;
     U8 padding[3];
 };
 

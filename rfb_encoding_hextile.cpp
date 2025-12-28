@@ -8,8 +8,8 @@ namespace rfb {
 namespace {
     // Helper to convert U32 pixel to bytes according to pixel format
     void pixel_to_bytes(U32 pixel, U8* bytes, U8 bytes_per_pixel, const PixelFormat& format) {
-        // Handle endianness - if big_endian_flag is set, store in big-endian order
-        if (format.big_endian_flag) {
+        // Handle endianness - if bigEndianFlag is set, store in big-endian order
+        if (format.bigEndianFlag) {
             // Big endian: most significant byte first
             switch (bytes_per_pixel) {
                 case 1:
@@ -50,8 +50,8 @@ namespace {
     U32 bytes_to_pixel(const U8* bytes, U8 bytes_per_pixel, const PixelFormat& format) {
         U32 pixel = 0;
         
-        // Handle endianness - if big_endian_flag is set, read in big-endian order
-        if (format.big_endian_flag) {
+        // Handle endianness - if bigEndianFlag is set, read in big-endian order
+        if (format.bigEndianFlag) {
             // Big endian: most significant byte first
             switch (bytes_per_pixel) {
                 case 1:
@@ -173,7 +173,7 @@ namespace {
 
 std::vector<U8> encode_hextile(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     std::vector<U8> buffer;
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
     U32 last_background = 0;
     U32 last_foreground = 0;
@@ -311,7 +311,7 @@ std::vector<U32> decode_hextile(const std::vector<U8>& data, U16 width, U16 heig
     size_t pixel_count = static_cast<size_t>(width) * height;
     std::vector<U32> pixels(pixel_count, 0);
     
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     size_t offset = 0;
     
     U32 last_background = 0;

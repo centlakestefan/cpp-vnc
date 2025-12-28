@@ -7,8 +7,8 @@ namespace rfb {
 namespace {
     // Helper to convert U32 pixel to bytes according to pixel format
     void pixel_to_bytes(U32 pixel, U8* bytes, U8 bytes_per_pixel, const PixelFormat& format) {
-        // Handle endianness - if big_endian_flag is set, store in big-endian order
-        if (format.big_endian_flag) {
+        // Handle endianness - if bigEndianFlag is set, store in big-endian order
+        if (format.bigEndianFlag) {
             // Big endian: most significant byte first
             switch (bytes_per_pixel) {
                 case 1:
@@ -49,8 +49,8 @@ namespace {
     U32 bytes_to_pixel(const U8* bytes, U8 bytes_per_pixel, const PixelFormat& format) {
         U32 pixel = 0;
         
-        // Handle endianness - if big_endian_flag is set, read in big-endian order
-        if (format.big_endian_flag) {
+        // Handle endianness - if bigEndianFlag is set, read in big-endian order
+        if (format.bigEndianFlag) {
             // Big endian: most significant byte first
             switch (bytes_per_pixel) {
                 case 1:
@@ -92,7 +92,7 @@ namespace {
 
 std::vector<U8> encode_raw(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
     // Calculate total size
     size_t total_size = static_cast<size_t>(width) * height * bytes_per_pixel;
@@ -111,7 +111,7 @@ std::vector<U8> encode_raw(const std::vector<U32>& pixels, U16 width, U16 height
 
 std::vector<U32> decode_raw(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format) {
     // Calculate bytes per pixel
-    U8 bytes_per_pixel = format.bits_per_pixel / 8;
+    U8 bytes_per_pixel = format.bitsPerPixel / 8;
     
     // Calculate number of pixels
     size_t pixel_count = static_cast<size_t>(width) * height;

@@ -12,7 +12,7 @@ TEST(SetPixelFormatMsgTest, Constants) {
 
 TEST(SetPixelFormatMsgTest, Serialization) {
     SetPixelFormatMsg msg;
-    msg.pixel_format = pixel_format_rgb888();
+    msg.pixelFormat = pixel_format_rgb888();
     
     std::vector<U8> data = serialize(msg);
     
@@ -23,7 +23,7 @@ TEST(SetPixelFormatMsgTest, Serialization) {
     // Check pixel format fields are present
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u8(), 32); // bits_per_pixel
+    EXPECT_EQ(buf.read_u8(), 32); // bitsPerPixel
     EXPECT_EQ(buf.read_u8(), 24); // depth
 }
 
@@ -87,8 +87,8 @@ TEST(FramebufferUpdateRequestMsgTest, Constants) {
 TEST(FramebufferUpdateRequestMsgTest, Serialization) {
     FramebufferUpdateRequestMsg msg;
     msg.incremental = 1;
-    msg.x_position = 100;
-    msg.y_position = 200;
+    msg.xPosition = 100;
+    msg.yPosition = 200;
     msg.width = 640;
     msg.height = 480;
     
@@ -100,8 +100,8 @@ TEST(FramebufferUpdateRequestMsgTest, Serialization) {
     Buffer buf(data);
     buf.skip(1); // Skip type
     EXPECT_EQ(buf.read_u8(), 1);   // incremental
-    EXPECT_EQ(buf.read_u16(), 100); // x_position
-    EXPECT_EQ(buf.read_u16(), 200); // y_position
+    EXPECT_EQ(buf.read_u16(), 100); // xPosition
+    EXPECT_EQ(buf.read_u16(), 200); // yPosition
     EXPECT_EQ(buf.read_u16(), 640); // width
     EXPECT_EQ(buf.read_u16(), 480); // height
 }
@@ -109,8 +109,8 @@ TEST(FramebufferUpdateRequestMsgTest, Serialization) {
 TEST(FramebufferUpdateRequestMsgTest, IncrementalFlag) {
     FramebufferUpdateRequestMsg msg1;
     msg1.incremental = 0;
-    msg1.x_position = 0;
-    msg1.y_position = 0;
+    msg1.xPosition = 0;
+    msg1.yPosition = 0;
     msg1.width = 800;
     msg1.height = 600;
     
@@ -119,8 +119,8 @@ TEST(FramebufferUpdateRequestMsgTest, IncrementalFlag) {
     
     FramebufferUpdateRequestMsg msg2;
     msg2.incremental = 1;
-    msg2.x_position = 0;
-    msg2.y_position = 0;
+    msg2.xPosition = 0;
+    msg2.yPosition = 0;
     msg2.width = 800;
     msg2.height = 600;
     
@@ -136,33 +136,33 @@ TEST(KeyEventMsgTest, Constants) {
 
 TEST(KeyEventMsgTest, SerializationKeyDown) {
     KeyEventMsg msg;
-    msg.down_flag = 1;
+    msg.downFlag = 1;
     msg.key = 0x61; // 'a' key
     
     std::vector<U8> data = serialize(msg);
     
     EXPECT_EQ(data.size(), 8);
     EXPECT_EQ(data[0], 4); // Message type
-    EXPECT_EQ(data[1], 1); // down_flag
+    EXPECT_EQ(data[1], 1); // downFlag
     
     Buffer buf(data);
-    buf.skip(4); // Skip type, down_flag, and 2 bytes padding
+    buf.skip(4); // Skip type, downFlag, and 2 bytes padding
     EXPECT_EQ(buf.read_u32(), 0x61); // key
 }
 
 TEST(KeyEventMsgTest, SerializationKeyUp) {
     KeyEventMsg msg;
-    msg.down_flag = 0;
+    msg.downFlag = 0;
     msg.key = 0xFF0D; // Enter key (XK_Return)
     
     std::vector<U8> data = serialize(msg);
     
     EXPECT_EQ(data.size(), 8);
     EXPECT_EQ(data[0], 4); // Message type
-    EXPECT_EQ(data[1], 0); // down_flag
+    EXPECT_EQ(data[1], 0); // downFlag
     
     Buffer buf(data);
-    buf.skip(4); // Skip type, down_flag, and padding
+    buf.skip(4); // Skip type, downFlag, and padding
     EXPECT_EQ(buf.read_u32(), 0xFF0D); // key
 }
 
@@ -174,58 +174,58 @@ TEST(PointerEventMsgTest, Constants) {
 
 TEST(PointerEventMsgTest, SerializationNoButtons) {
     PointerEventMsg msg;
-    msg.button_mask = 0;
-    msg.x_position = 320;
-    msg.y_position = 240;
+    msg.buttonMask = 0;
+    msg.xPosition = 320;
+    msg.yPosition = 240;
     
     std::vector<U8> data = serialize(msg);
     
     EXPECT_EQ(data.size(), 6);
     EXPECT_EQ(data[0], 5); // Message type
-    EXPECT_EQ(data[1], 0); // button_mask
+    EXPECT_EQ(data[1], 0); // buttonMask
     
     Buffer buf(data);
-    buf.skip(2); // Skip type and button_mask
-    EXPECT_EQ(buf.read_u16(), 320); // x_position
-    EXPECT_EQ(buf.read_u16(), 240); // y_position
+    buf.skip(2); // Skip type and buttonMask
+    EXPECT_EQ(buf.read_u16(), 320); // xPosition
+    EXPECT_EQ(buf.read_u16(), 240); // yPosition
 }
 
 TEST(PointerEventMsgTest, SerializationWithButtons) {
     PointerEventMsg msg;
-    msg.button_mask = 0b00000011; // Left and right buttons
-    msg.x_position = 100;
-    msg.y_position = 200;
+    msg.buttonMask = 0b00000011; // Left and right buttons
+    msg.xPosition = 100;
+    msg.yPosition = 200;
     
     std::vector<U8> data = serialize(msg);
     
     EXPECT_EQ(data.size(), 6);
     EXPECT_EQ(data[0], 5); // Message type
-    EXPECT_EQ(data[1], 0b00000011); // button_mask
+    EXPECT_EQ(data[1], 0b00000011); // buttonMask
 }
 
 TEST(PointerEventMsgTest, ButtonMaskBits) {
     // Test different button combinations
     PointerEventMsg msg;
-    msg.x_position = 0;
-    msg.y_position = 0;
+    msg.xPosition = 0;
+    msg.yPosition = 0;
     
     // Left button (bit 0)
-    msg.button_mask = 0b00000001;
+    msg.buttonMask = 0b00000001;
     std::vector<U8> data = serialize(msg);
     EXPECT_EQ(data[1], 0b00000001);
     
     // Middle button (bit 1)
-    msg.button_mask = 0b00000010;
+    msg.buttonMask = 0b00000010;
     data = serialize(msg);
     EXPECT_EQ(data[1], 0b00000010);
     
     // Right button (bit 2)
-    msg.button_mask = 0b00000100;
+    msg.buttonMask = 0b00000100;
     data = serialize(msg);
     EXPECT_EQ(data[1], 0b00000100);
     
     // All buttons
-    msg.button_mask = 0b00000111;
+    msg.buttonMask = 0b00000111;
     data = serialize(msg);
     EXPECT_EQ(data[1], 0b00000111);
 }

@@ -58,16 +58,16 @@ std::vector<U8> serialize(const SecurityTypes& msg) {
     // Number of security types
     buffer.push_back(static_cast<U8>(msg.types.size()));
     
-    if (msg.types.empty() && !msg.failure_reason.empty()) {
+    if (msg.types.empty() && !msg.failureReason.empty()) {
         // Connection failed - send reason
-        U32 length = to_network_u32(static_cast<U32>(msg.failure_reason.length()));
+        U32 length = to_network_u32(static_cast<U32>(msg.failureReason.length()));
         size_t offset = buffer.size();
         buffer.resize(offset + 4);
         std::memcpy(&buffer[offset], &length, sizeof(U32));
         
         offset = buffer.size();
-        buffer.resize(offset + msg.failure_reason.length());
-        std::memcpy(&buffer[offset], msg.failure_reason.data(), msg.failure_reason.length());
+        buffer.resize(offset + msg.failureReason.length());
+        std::memcpy(&buffer[offset], msg.failureReason.data(), msg.failureReason.length());
     } else {
         // Security types
         for (SecurityType type : msg.types) {
@@ -95,7 +95,7 @@ SecurityTypes parse_security_types(const std::vector<U8>& buffer) {
             length = from_network_u32(length);
             
             if (buffer.size() >= 5 + length) {
-                msg.failure_reason.assign(reinterpret_cast<const char*>(&buffer[5]), length);
+                msg.failureReason.assign(reinterpret_cast<const char*>(&buffer[5]), length);
             }
         }
     } else {
@@ -174,16 +174,16 @@ SecurityResult parse_security_result(const std::vector<U8>& buffer) {
 
 std::vector<U8> serialize(const ClientInit& msg) {
     std::vector<U8> buffer;
-    buffer.push_back(msg.shared_flag);
+    buffer.push_back(msg.sharedFlag);
     return buffer;
 }
 
 ClientInit parse_client_init(const std::vector<U8>& buffer) {
     ClientInit msg;
     if (!buffer.empty()) {
-        msg.shared_flag = buffer[0];
+        msg.sharedFlag = buffer[0];
     } else {
-        msg.shared_flag = 0;
+        msg.sharedFlag = 0;
     }
     return msg;
 }
@@ -192,12 +192,12 @@ std::vector<U8> serialize(const ServerInit& msg) {
     std::vector<U8> buffer;
     
     // Framebuffer width
-    U16 width = to_network_u16(msg.framebuffer_width);
+    U16 width = to_network_u16(msg.framebufferWidth);
     buffer.resize(2);
     std::memcpy(buffer.data(), &width, sizeof(U16));
     
     // Framebuffer height
-    U16 height = to_network_u16(msg.framebuffer_height);
+    U16 height = to_network_u16(msg.framebufferHeight);
     size_t offset = buffer.size();
     buffer.resize(offset + 2);
     std::memcpy(&buffer[offset], &height, sizeof(U16));
@@ -206,26 +206,26 @@ std::vector<U8> serialize(const ServerInit& msg) {
     offset = buffer.size();
     buffer.resize(offset + 16);
     
-    buffer[offset++] = msg.pixel_format.bits_per_pixel;
-    buffer[offset++] = msg.pixel_format.depth;
-    buffer[offset++] = msg.pixel_format.big_endian_flag;
-    buffer[offset++] = msg.pixel_format.true_color_flag;
+    buffer[offset++] = msg.pixelFormat.bitsPerPixel;
+    buffer[offset++] = msg.pixelFormat.depth;
+    buffer[offset++] = msg.pixelFormat.bigEndianFlag;
+    buffer[offset++] = msg.pixelFormat.trueColorFlag;
     
-    U16 red_max = to_network_u16(msg.pixel_format.red_max);
+    U16 red_max = to_network_u16(msg.pixelFormat.redMax);
     std::memcpy(&buffer[offset], &red_max, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 green_max = to_network_u16(msg.pixel_format.green_max);
+    U16 green_max = to_network_u16(msg.pixelFormat.greenMax);
     std::memcpy(&buffer[offset], &green_max, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 blue_max = to_network_u16(msg.pixel_format.blue_max);
+    U16 blue_max = to_network_u16(msg.pixelFormat.blueMax);
     std::memcpy(&buffer[offset], &blue_max, sizeof(U16));
     offset += sizeof(U16);
     
-    buffer[offset++] = msg.pixel_format.red_shift;
-    buffer[offset++] = msg.pixel_format.green_shift;
-    buffer[offset++] = msg.pixel_format.blue_shift;
+    buffer[offset++] = msg.pixelFormat.redShift;
+    buffer[offset++] = msg.pixelFormat.greenShift;
+    buffer[offset++] = msg.pixelFormat.blueShift;
     
     // Padding (3 bytes)
     buffer[offset++] = 0;
@@ -258,39 +258,39 @@ ServerInit parse_server_init(const std::vector<U8>& buffer) {
     // Framebuffer width
     U16 width;
     std::memcpy(&width, &buffer[offset], sizeof(U16));
-    msg.framebuffer_width = from_network_u16(width);
+    msg.framebufferWidth = from_network_u16(width);
     offset += sizeof(U16);
     
     // Framebuffer height
     U16 height;
     std::memcpy(&height, &buffer[offset], sizeof(U16));
-    msg.framebuffer_height = from_network_u16(height);
+    msg.framebufferHeight = from_network_u16(height);
     offset += sizeof(U16);
     
     // Pixel format (16 bytes)
-    msg.pixel_format.bits_per_pixel = buffer[offset++];
-    msg.pixel_format.depth = buffer[offset++];
-    msg.pixel_format.big_endian_flag = buffer[offset++];
-    msg.pixel_format.true_color_flag = buffer[offset++];
+    msg.pixelFormat.bitsPerPixel = buffer[offset++];
+    msg.pixelFormat.depth = buffer[offset++];
+    msg.pixelFormat.bigEndianFlag = buffer[offset++];
+    msg.pixelFormat.trueColorFlag = buffer[offset++];
     
     U16 red_max;
     std::memcpy(&red_max, &buffer[offset], sizeof(U16));
-    msg.pixel_format.red_max = from_network_u16(red_max);
+    msg.pixelFormat.redMax = from_network_u16(red_max);
     offset += sizeof(U16);
     
     U16 green_max;
     std::memcpy(&green_max, &buffer[offset], sizeof(U16));
-    msg.pixel_format.green_max = from_network_u16(green_max);
+    msg.pixelFormat.greenMax = from_network_u16(green_max);
     offset += sizeof(U16);
     
     U16 blue_max;
     std::memcpy(&blue_max, &buffer[offset], sizeof(U16));
-    msg.pixel_format.blue_max = from_network_u16(blue_max);
+    msg.pixelFormat.blueMax = from_network_u16(blue_max);
     offset += sizeof(U16);
     
-    msg.pixel_format.red_shift = buffer[offset++];
-    msg.pixel_format.green_shift = buffer[offset++];
-    msg.pixel_format.blue_shift = buffer[offset++];
+    msg.pixelFormat.redShift = buffer[offset++];
+    msg.pixelFormat.greenShift = buffer[offset++];
+    msg.pixelFormat.blueShift = buffer[offset++];
     
     // Padding (3 bytes)
     offset += 3;

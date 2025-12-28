@@ -35,26 +35,26 @@ std::vector<U8> serialize(const SetPixelFormatMsg& msg) {
     buffer[offset++] = 0;
     
     // Pixel format (16 bytes)
-    buffer[offset++] = msg.pixel_format.bits_per_pixel;
-    buffer[offset++] = msg.pixel_format.depth;
-    buffer[offset++] = msg.pixel_format.big_endian_flag;
-    buffer[offset++] = msg.pixel_format.true_color_flag;
+    buffer[offset++] = msg.pixelFormat.bitsPerPixel;
+    buffer[offset++] = msg.pixelFormat.depth;
+    buffer[offset++] = msg.pixelFormat.bigEndianFlag;
+    buffer[offset++] = msg.pixelFormat.trueColorFlag;
     
-    U16 red_max = to_network_u16(msg.pixel_format.red_max);
+    U16 red_max = to_network_u16(msg.pixelFormat.redMax);
     std::memcpy(&buffer[offset], &red_max, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 green_max = to_network_u16(msg.pixel_format.green_max);
+    U16 green_max = to_network_u16(msg.pixelFormat.greenMax);
     std::memcpy(&buffer[offset], &green_max, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 blue_max = to_network_u16(msg.pixel_format.blue_max);
+    U16 blue_max = to_network_u16(msg.pixelFormat.blueMax);
     std::memcpy(&buffer[offset], &blue_max, sizeof(U16));
     offset += sizeof(U16);
     
-    buffer[offset++] = msg.pixel_format.red_shift;
-    buffer[offset++] = msg.pixel_format.green_shift;
-    buffer[offset++] = msg.pixel_format.blue_shift;
+    buffer[offset++] = msg.pixelFormat.redShift;
+    buffer[offset++] = msg.pixelFormat.greenShift;
+    buffer[offset++] = msg.pixelFormat.blueShift;
     
     // Padding (3 bytes)
     buffer[offset++] = 0;
@@ -100,12 +100,12 @@ std::vector<U8> serialize(const FramebufferUpdateRequestMsg& msg) {
     buffer[offset++] = msg.incremental;
     
     // X position
-    U16 x_pos = to_network_u16(msg.x_position);
+    U16 x_pos = to_network_u16(msg.xPosition);
     std::memcpy(&buffer[offset], &x_pos, sizeof(U16));
     offset += sizeof(U16);
     
     // Y position
-    U16 y_pos = to_network_u16(msg.y_position);
+    U16 y_pos = to_network_u16(msg.yPosition);
     std::memcpy(&buffer[offset], &y_pos, sizeof(U16));
     offset += sizeof(U16);
     
@@ -130,7 +130,7 @@ std::vector<U8> serialize(const KeyEventMsg& msg) {
     buffer[offset++] = KeyEventMsg::MESSAGE_TYPE;
     
     // Down flag
-    buffer[offset++] = msg.down_flag;
+    buffer[offset++] = msg.downFlag;
     
     // Padding (2 bytes)
     buffer[offset++] = 0;
@@ -152,15 +152,15 @@ std::vector<U8> serialize(const PointerEventMsg& msg) {
     buffer[offset++] = PointerEventMsg::MESSAGE_TYPE;
     
     // Button mask
-    buffer[offset++] = msg.button_mask;
+    buffer[offset++] = msg.buttonMask;
     
     // X position
-    U16 x_pos = to_network_u16(msg.x_position);
+    U16 x_pos = to_network_u16(msg.xPosition);
     std::memcpy(&buffer[offset], &x_pos, sizeof(U16));
     offset += sizeof(U16);
     
     // Y position
-    U16 y_pos = to_network_u16(msg.y_position);
+    U16 y_pos = to_network_u16(msg.yPosition);
     std::memcpy(&buffer[offset], &y_pos, sizeof(U16));
     offset += sizeof(U16);
     

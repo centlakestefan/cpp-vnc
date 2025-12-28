@@ -10,13 +10,13 @@ namespace rfb {
 
 // Rectangle header for FramebufferUpdate
 struct Rectangle {
-    U16 x_position;
-    U16 y_position;
+    U16 xPosition;
+    U16 yPosition;
     U16 width;
     U16 height;
-    S32 encoding_type;
-    std::vector<U8> pixel_data;        // Raw encoded data from stream
-    std::vector<U32> decoded_pixels;   // Decoded pixels (RGBA format) after decoding
+    S32 encodingType;
+    std::vector<U8> pixelData;        // Raw encoded data from stream
+    std::vector<U32> decodedPixels;   // Decoded pixels (RGBA format) after decoding
 
     static constexpr size_t HEADER_SIZE = 12; // 2+2+2+2+4 bytes
 };
@@ -40,7 +40,7 @@ struct RGBColor {
 
 // SetColorMapEntries message (type 1)
 struct SetColorMapEntriesMsg {
-    U16 first_color;
+    U16 firstColor;
     std::vector<RGBColor> colors;
     
     static constexpr U8 MESSAGE_TYPE = 1;
