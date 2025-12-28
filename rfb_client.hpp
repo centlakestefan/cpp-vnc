@@ -50,6 +50,10 @@ public:
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
     
+    // Enable move
+    Client(Client&& other) noexcept;
+    Client& operator=(Client&& other) noexcept;
+    
     // Connection management
     void connect(const std::string& host, U16 display_number, const std::string& password = "");
     void disconnect();

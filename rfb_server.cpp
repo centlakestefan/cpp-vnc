@@ -482,6 +482,32 @@ Server::~Server() {
     stop();
 }
 
+Server::Server(Server&& other) noexcept
+    : m_listenConnection(std::move(other.m_listenConnection)),
+      m_serverInit(std::move(other.m_serverInit)),
+      m_password(std::move(other.m_password)),
+      m_callbacks(std::move(other.m_callbacks)),
+      m_running(other.m_running),
+      m_sessions(std::move(other.m_sessions)) {
+    other.m_running = false;
+}
+
+Server& Server::operator=(Server&& other) noexcept {
+    if (this != &other) {
+        stop();
+        
+        m_listenConnection = std::move(other.m_listenConnection);
+        m_serverInit = std::move(other.m_serverInit);
+        m_password = std::move(other.m_password);
+        m_callbacks = std::move(other.m_callbacks);
+        m_running = other.m_running;
+        m_sessions = std::move(other.m_sessions);
+        
+        other.m_running = false;
+    }
+    return *this;
+}
+
 void Server::setFramebufferSize(U16 width, U16 height) {
     m_serverInit.framebufferWidth = width;
     m_serverInit.framebufferHeight = height;

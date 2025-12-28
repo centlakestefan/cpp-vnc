@@ -54,6 +54,38 @@ Client::~Client() {
     }
 }
 
+Client::Client(Client&& other) noexcept
+    : m_connection(std::move(other.m_connection)),
+      m_callbacks(std::move(other.m_callbacks)),
+      m_serverInit(std::move(other.m_serverInit)),
+      m_connected(other.m_connected),
+      m_zrleStream(std::move(other.m_zrleStream)),
+      m_zrleStreamInitialized(other.m_zrleStreamInitialized) {
+    other.m_connected = false;
+    other.m_zrleStreamInitialized = false;
+}
+
+Client& Client::operator=(Client&& other) noexcept {
+    if (this != &other) {
+        disconnect();
+        if (m_zrleStreamInitialized && m_zrleStream) {
+            inflateEnd(m_zrleStream.get());
+            m_zrleStreamInitialized = false;
+        }
+        
+        m_connection = std::move(other.m_connection);
+        m_callbacks = std::move(other.m_callbacks);
+        m_serverInit = std::move(other.m_serverInit);
+        m_connected = other.m_connected;
+        m_zrleStream = std::move(other.m_zrleStream);
+        m_zrleStreamInitialized = other.m_zrleStreamInitialized;
+        
+        other.m_connected = false;
+        other.m_zrleStreamInitialized = false;
+    }
+    return *this;
+}
+
 void Client::connect(const std::string& host, U16 display_number, const std::string& password) {
     if (m_connected) {
         throw std::runtime_error("Client already connected");

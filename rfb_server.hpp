@@ -124,6 +124,10 @@ public:
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;
     
+    // Enable move
+    Server(Server&& other) noexcept;
+    Server& operator=(Server&& other) noexcept;
+    
     // Server configuration
     void setFramebufferSize(U16 width, U16 height);
     void setPixelFormat(const PixelFormat& format);
