@@ -43,32 +43,32 @@ public:
     void close() override;
 
     // State queries
-    bool is_connected() const override { return m_state == ConnectionState::Connected; }
+    bool isConnected() const override { return m_state == ConnectionState::Connected; }
     ConnectionState state() const { return m_state; }
-    std::string peer_address() const override;
+    std::string peerAddress() const override;
 
     // Blocking mode
-    void set_blocking(bool blocking) override;
-    bool is_blocking() const override { return m_blocking; }
+    void setBlocking(bool blocking) override;
+    bool isBlocking() const override { return m_blocking; }
     
     // Send operations
     void send(const Buffer& buffer) override;
     void send(const U8* data, size_t size) override;
-    void send_u8(U8 value) override;
-    void send_u16(U16 value) override;
-    void send_u32(U32 value) override;
-    void send_s32(S32 value) override;
+    void sendU8(U8 value) override;
+    void sendU16(U16 value) override;
+    void sendU32(U32 value) override;
+    void sendS32(S32 value) override;
 
     // Receive operations
     void receive(Buffer& buffer, size_t size) override;
     void receive(U8* data, size_t size) override;
-    U8 receive_u8() override;
-    U16 receive_u16() override;
-    U32 receive_u32() override;
-    S32 receive_s32() override;
+    U8 receiveU8() override;
+    U16 receiveU16() override;
+    U32 receiveU32() override;
+    S32 receiveS32() override;
 
     // Check if data is available (non-blocking check)
-    bool has_data_available(int timeout_ms = 0) const override;
+    bool hasDataAvailable(int timeout_ms = 0) const override;
     
 private:
     socket_t m_socketFd;
@@ -79,8 +79,8 @@ private:
     // Internal helper for accepted connections
     TCPTransport(socket_t fd, const std::string& peer_addr);
 
-    void throw_if_not_connected() const;
-    void set_socket_option(int level, int optname, int value);
+    void throwIfNotConnected() const;
+    void setSocketOption(int level, int optname, int value);
 };
 
 // Backward compatibility typedef

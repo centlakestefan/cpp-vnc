@@ -4,32 +4,32 @@ namespace rfb {
 
 // Byte order conversion utilities
 namespace byte_order {
-    U16 to_network_u16(U16 value) {
+    U16 toNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
     
-    U32 to_network_u32(U32 value) {
+    U32 toNetworkU32(U32 value) {
         return ((value & 0xFF000000) >> 24) |
                ((value & 0x00FF0000) >> 8)  |
                ((value & 0x0000FF00) << 8)  |
                ((value & 0x000000FF) << 24);
     }
     
-    S32 to_network_s32(S32 value) {
+    S32 toNetworkS32(S32 value) {
         U32 uval = static_cast<U32>(value);
-        return static_cast<S32>(to_network_u32(uval));
+        return static_cast<S32>(toNetworkU32(uval));
     }
     
-    U16 from_network_u16(U16 value) {
-        return to_network_u16(value); // Same operation for conversion both ways
+    U16 fromNetworkU16(U16 value) {
+        return toNetworkU16(value); // Same operation for conversion both ways
     }
     
-    U32 from_network_u32(U32 value) {
-        return to_network_u32(value); // Same operation for conversion both ways
+    U32 fromNetworkU32(U32 value) {
+        return toNetworkU32(value); // Same operation for conversion both ways
     }
     
-    S32 from_network_s32(S32 value) {
-        return to_network_s32(value); // Same operation for conversion both ways
+    S32 fromNetworkS32(S32 value) {
+        return toNetworkS32(value); // Same operation for conversion both ways
     }
 }
 
@@ -47,111 +47,111 @@ Buffer::Buffer(const std::vector<U8>& data) : m_data(data), m_readPos(0) {
 Buffer::Buffer(const U8* data, size_t size) : m_data(data, data + size), m_readPos(0) {
 }
 
-void Buffer::write_u8(U8 value) {
+void Buffer::writeU8(U8 value) {
     m_data.push_back(value);
 }
 
-void Buffer::write_u16(U16 value) {
-    U16 network_value = byte_order::to_network_u16(value);
+void Buffer::writeU16(U16 value) {
+    U16 network_value = byte_order::toNetworkU16(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(U16));
 }
 
-void Buffer::write_u32(U32 value) {
-    U32 network_value = byte_order::to_network_u32(value);
+void Buffer::writeU32(U32 value) {
+    U32 network_value = byte_order::toNetworkU32(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(U32));
 }
 
-void Buffer::write_s32(S32 value) {
-    S32 network_value = byte_order::to_network_s32(value);
+void Buffer::writeS32(S32 value) {
+    S32 network_value = byte_order::toNetworkS32(value);
     const U8* bytes = reinterpret_cast<const U8*>(&network_value);
     m_data.insert(m_data.end(), bytes, bytes + sizeof(S32));
 }
 
-void Buffer::write_bytes(const U8* data, size_t size) {
+void Buffer::writeBytes(const U8* data, size_t size) {
     m_data.insert(m_data.end(), data, data + size);
 }
 
-void Buffer::write_bytes(const std::vector<U8>& data) {
+void Buffer::writeBytes(const std::vector<U8>& data) {
     m_data.insert(m_data.end(), data.begin(), data.end());
 }
 
-void Buffer::check_read_bounds(size_t bytes) const {
-    if (!has_remaining(bytes)) {
+void Buffer::checkReadBounds(size_t bytes) const {
+    if (!hasRemaining(bytes)) {
         throw std::out_of_range("Buffer read out of bounds");
     }
 }
 
-U8 Buffer::read_u8() {
-    check_read_bounds(sizeof(U8));
+U8 Buffer::readU8() {
+    checkReadBounds(sizeof(U8));
     return m_data[m_readPos++];
 }
 
-U16 Buffer::read_u16() {
-    check_read_bounds(sizeof(U16));
+U16 Buffer::readU16() {
+    checkReadBounds(sizeof(U16));
     U16 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U16));
     m_readPos += sizeof(U16);
-    return byte_order::from_network_u16(network_value);
+    return byte_order::fromNetworkU16(network_value);
 }
 
-U32 Buffer::read_u32() {
-    check_read_bounds(sizeof(U32));
+U32 Buffer::readU32() {
+    checkReadBounds(sizeof(U32));
     U32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U32));
     m_readPos += sizeof(U32);
-    return byte_order::from_network_u32(network_value);
+    return byte_order::fromNetworkU32(network_value);
 }
 
-S32 Buffer::read_s32() {
-    check_read_bounds(sizeof(S32));
+S32 Buffer::readS32() {
+    checkReadBounds(sizeof(S32));
     S32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(S32));
     m_readPos += sizeof(S32);
-    return byte_order::from_network_s32(network_value);
+    return byte_order::fromNetworkS32(network_value);
 }
 
-void Buffer::read_bytes(U8* dest, size_t size) {
-    check_read_bounds(size);
+void Buffer::readBytes(U8* dest, size_t size) {
+    checkReadBounds(size);
     std::memcpy(dest, &m_data[m_readPos], size);
     m_readPos += size;
 }
 
-std::vector<U8> Buffer::read_bytes(size_t size) {
-    check_read_bounds(size);
+std::vector<U8> Buffer::readBytes(size_t size) {
+    checkReadBounds(size);
     std::vector<U8> result(m_data.begin() + m_readPos, m_data.begin() + m_readPos + size);
     m_readPos += size;
     return result;
 }
 
-U8 Buffer::peek_u8() const {
-    check_read_bounds(sizeof(U8));
+U8 Buffer::peekU8() const {
+    checkReadBounds(sizeof(U8));
     return m_data[m_readPos];
 }
 
-U16 Buffer::peek_u16() const {
-    check_read_bounds(sizeof(U16));
+U16 Buffer::peekU16() const {
+    checkReadBounds(sizeof(U16));
     U16 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U16));
-    return byte_order::from_network_u16(network_value);
+    return byte_order::fromNetworkU16(network_value);
 }
 
-U32 Buffer::peek_u32() const {
-    check_read_bounds(sizeof(U32));
+U32 Buffer::peekU32() const {
+    checkReadBounds(sizeof(U32));
     U32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(U32));
-    return byte_order::from_network_u32(network_value);
+    return byte_order::fromNetworkU32(network_value);
 }
 
-S32 Buffer::peek_s32() const {
-    check_read_bounds(sizeof(S32));
+S32 Buffer::peekS32() const {
+    checkReadBounds(sizeof(S32));
     S32 network_value;
     std::memcpy(&network_value, &m_data[m_readPos], sizeof(S32));
-    return byte_order::from_network_s32(network_value);
+    return byte_order::fromNetworkS32(network_value);
 }
 
-void Buffer::set_position(size_t pos) {
+void Buffer::setPosition(size_t pos) {
     if (pos > m_data.size()) {
         throw std::out_of_range("Buffer position out of bounds");
     }
@@ -159,7 +159,7 @@ void Buffer::set_position(size_t pos) {
 }
 
 void Buffer::skip(size_t bytes) {
-    check_read_bounds(bytes);
+    checkReadBounds(bytes);
     m_readPos += bytes;
 }
 

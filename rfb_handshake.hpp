@@ -55,37 +55,37 @@ struct ServerInit {
 std::vector<U8> serialize(const ProtocolVersion& msg);
 
 // Parse ProtocolVersion from byte buffer
-ProtocolVersion parse_protocol_version(const std::vector<U8>& buffer);
+ProtocolVersion parseProtocolVersion(const std::vector<U8>& buffer);
 
 // Serialize SecurityTypes to byte buffer
 std::vector<U8> serialize(const SecurityTypes& msg);
 
 // Parse SecurityTypes from byte buffer
-SecurityTypes parse_security_types(const std::vector<U8>& buffer);
+SecurityTypes parseSecurityTypes(const std::vector<U8>& buffer);
 
 // Serialize SecurityTypeSelection to byte buffer
 std::vector<U8> serialize(const SecurityTypeSelection& msg);
 
 // Parse SecurityTypeSelection from byte buffer
-SecurityTypeSelection parse_security_type_selection(const std::vector<U8>& buffer);
+SecurityTypeSelection parseSecurityTypeSelection(const std::vector<U8>& buffer);
 
 // Serialize SecurityResult to byte buffer
 std::vector<U8> serialize(const SecurityResult& msg);
 
 // Parse SecurityResult from byte buffer
-SecurityResult parse_security_result(const std::vector<U8>& buffer);
+SecurityResult parseSecurityResult(const std::vector<U8>& buffer);
 
 // Serialize ClientInit to byte buffer
 std::vector<U8> serialize(const ClientInit& msg);
 
 // Parse ClientInit from byte buffer
-ClientInit parse_client_init(const std::vector<U8>& buffer);
+ClientInit parseClientInit(const std::vector<U8>& buffer);
 
 // Serialize ServerInit to byte buffer
 std::vector<U8> serialize(const ServerInit& msg);
 
 // Parse ServerInit from byte buffer
-ServerInit parse_server_init(const std::vector<U8>& buffer);
+ServerInit parseServerInit(const std::vector<U8>& buffer);
 
 }
 

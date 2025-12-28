@@ -19,31 +19,31 @@ class ServerSession;
 // Event callbacks for server
 struct ServerCallbacks {
     // Called when a new client connects and completes handshake
-    std::function<void(ServerSession*)> on_client_connected;
+    std::function<void(ServerSession*)> onClientConnected;
     
     // Called when a client disconnects
-    std::function<void(ServerSession*)> on_client_disconnected;
+    std::function<void(ServerSession*)> onClientDisconnected;
     
     // Called when client requests pixel format change
-    std::function<void(ServerSession*, const PixelFormat&)> on_set_pixel_format;
+    std::function<void(ServerSession*, const PixelFormat&)> onSetPixelFormat;
     
     // Called when client requests encoding change
-    std::function<void(ServerSession*, const std::vector<S32>&)> on_set_encodings;
+    std::function<void(ServerSession*, const std::vector<S32>&)> onSetEncodings;
     
     // Called when client requests framebuffer update
-    std::function<void(ServerSession*, U16 x, U16 y, U16 width, U16 height, bool incremental)> on_framebuffer_update_request;
+    std::function<void(ServerSession*, U16 x, U16 y, U16 width, U16 height, bool incremental)> onFramebufferUpdateRequest;
     
     // Called when client sends key event
-    std::function<void(ServerSession*, U32 key, bool down)> on_key_event;
+    std::function<void(ServerSession*, U32 key, bool down)> onKeyEvent;
     
     // Called when client sends pointer event
-    std::function<void(ServerSession*, U8 button_mask, U16 x, U16 y)> on_pointer_event;
+    std::function<void(ServerSession*, U8 button_mask, U16 x, U16 y)> onPointerEvent;
     
     // Called when client sends cut text
-    std::function<void(ServerSession*, const std::string&)> on_client_cut_text;
+    std::function<void(ServerSession*, const std::string&)> onClientCutText;
     
     // Called when an error occurs
-    std::function<void(const std::string&)> on_error;
+    std::function<void(const std::string&)> onError;
 };
 
 // Represents a single client session
@@ -62,26 +62,26 @@ public:
     ServerSession& operator=(ServerSession&& other) noexcept;
     
     // Session management
-    bool is_connected() const;
+    bool isConnected() const;
     void disconnect();
-    std::string peer_address() const;
+    std::string peerAddress() const;
     
     // Get client information
-    const PixelFormat& client_pixel_format() const { return m_clientPixelFormat; }
-    const std::vector<S32>& client_encodings() const { return m_clientEncodings; }
+    const PixelFormat& clientPixelFormat() const { return m_clientPixelFormat; }
+    const std::vector<S32>& clientEncodings() const { return m_clientEncodings; }
     
     // Send server-to-client messages
-    void send_framebuffer_update(const FramebufferUpdateMsg& msg);
-    void send_color_map_entries(const SetColorMapEntriesMsg& msg);
-    void send_bell();
-    void send_cut_text(const std::string& text);
+    void sendFramebufferUpdate(const FramebufferUpdateMsg& msg);
+    void sendColorMapEntries(const SetColorMapEntriesMsg& msg);
+    void sendBell();
+    void sendCutText(const std::string& text);
     
     // Process incoming messages (non-blocking)
     // Returns true if a message was processed, false if no message available
-    bool process_message();
+    bool processMessage();
     
     // Check if session is ready (handshake complete)
-    bool is_ready() const { return m_ready; }
+    bool isReady() const { return m_ready; }
     
     // Start the session (perform handshake)
     void start();
@@ -97,21 +97,21 @@ private:
     std::vector<S32> m_clientEncodings;
     
     // Handshake process
-    void perform_handshake();
-    void protocol_version_handshake();
-    void security_handshake();
-    void initialization_handshake();
+    void performHandshake();
+    void protocolVersionHandshake();
+    void securityHandshake();
+    void initializationHandshake();
     
     // Message parsing
-    void parse_set_pixel_format();
-    void parse_set_encodings();
-    void parse_framebuffer_update_request();
-    void parse_key_event();
-    void parse_pointer_event();
-    void parse_client_cut_text();
+    void parseSetPixelFormat();
+    void parseSetEncodings();
+    void parseFramebufferUpdateRequest();
+    void parseKeyEvent();
+    void parsePointerEvent();
+    void parseClientCutText();
     
     // Helper to read exact number of bytes
-    std::vector<U8> read_bytes(size_t count);
+    std::vector<U8> readBytes(size_t count);
 };
 
 // RFB Server
@@ -125,36 +125,36 @@ public:
     Server& operator=(const Server&) = delete;
     
     // Server configuration
-    void set_framebuffer_size(U16 width, U16 height);
-    void set_pixel_format(const PixelFormat& format);
-    void set_name(const std::string& name);
-    void set_password(const std::string& password);
+    void setFramebufferSize(U16 width, U16 height);
+    void setPixelFormat(const PixelFormat& format);
+    void setName(const std::string& name);
+    void setPassword(const std::string& password);
     
     // Server management
     void start(U16 display_number);
     void stop();
-    bool is_running() const { return m_running; }
+    bool isRunning() const { return m_running; }
     
     // Set event callbacks
-    void set_callbacks(const ServerCallbacks& callbacks);
+    void setCallbacks(const ServerCallbacks& callbacks);
     
     // Accept new client connections (non-blocking)
     // Returns true if a client was accepted, false if no client waiting
-    bool accept_client();
+    bool acceptClient();
     
     // Process messages from all connected clients (non-blocking)
-    void process_messages();
+    void processMessages();
     
     // Run the server event loop (blocking)
-    void run_event_loop();
+    void runEventLoop();
     
     // Get list of connected sessions
     const std::vector<std::unique_ptr<ServerSession>>& sessions() const { return m_sessions; }
     
     // Broadcast message to all connected clients
-    void broadcast_framebuffer_update(const FramebufferUpdateMsg& msg);
-    void broadcast_bell();
-    void broadcast_cut_text(const std::string& text);
+    void broadcastFramebufferUpdate(const FramebufferUpdateMsg& msg);
+    void broadcastBell();
+    void broadcastCutText(const std::string& text);
     
 private:
     std::unique_ptr<Transport> m_listenConnection;
@@ -166,7 +166,7 @@ private:
     std::vector<std::unique_ptr<ServerSession>> m_sessions;
     
     // Remove disconnected sessions
-    void cleanup_sessions();
+    void cleanupSessions();
 };
 
 }

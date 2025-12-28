@@ -24,7 +24,7 @@ constexpr U8 HEXTILE_SUBRECTS_COLORED = 16;
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Encoded data as byte vector
-std::vector<U8> encode_hextile(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
+std::vector<U8> encodeHextile(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
 
 // Decode pixel data from Hextile encoding
 // Parameters:
@@ -33,7 +33,7 @@ std::vector<U8> encode_hextile(const std::vector<U32>& pixels, U16 width, U16 he
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Decoded pixel values (width * height pixels)
-std::vector<U32> decode_hextile(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
+std::vector<U32> decodeHextile(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
 
 }
 

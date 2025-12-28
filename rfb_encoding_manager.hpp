@@ -34,18 +34,18 @@ public:
     static EncodingManager& instance();
     
     // Register an encoding with encoder and decoder functions
-    void register_encoding(EncodingType type, const char* name, 
+    void registerEncoding(EncodingType type, const char* name, 
                           EncoderFunc encoder, DecoderFunc decoder, 
                           bool is_pseudo = false);
     
     // Check if an encoding is supported
-    bool is_supported(EncodingType type) const;
+    bool isSupported(EncodingType type) const;
     
     // Check if an encoding is a pseudo-encoding
-    bool is_pseudo_encoding(EncodingType type) const;
+    bool isPseudoEncoding(EncodingType type) const;
     
     // Get encoding name
-    const char* get_encoding_name(EncodingType type) const;
+    const char* getEncodingName(EncodingType type) const;
     
     // Encode a rectangle using the specified encoding
     // Parameters:
@@ -73,13 +73,13 @@ public:
     // Parameters:
     //   client_encodings: List of encodings in client's preference order
     // Returns: Selected encoding type (defaults to Raw if none supported)
-    EncodingType select_encoding(const std::vector<S32>& client_encodings) const;
+    EncodingType selectEncoding(const std::vector<S32>& client_encodings) const;
     
     // Get list of all supported encodings
-    std::vector<EncodingType> get_supported_encodings() const;
+    std::vector<EncodingType> getSupportedEncodings() const;
     
     // Get list of all supported pseudo-encodings
-    std::vector<EncodingType> get_supported_pseudo_encodings() const;
+    std::vector<EncodingType> getSupportedPseudoEncodings() const;
     
 private:
     EncodingManager();
@@ -93,7 +93,7 @@ private:
     std::map<EncodingType, EncodingInfo> m_encodings;
     
     // Initialize default encodings
-    void initialize_default_encodings();
+    void initializeDefaultEncodings();
 };
 
 }

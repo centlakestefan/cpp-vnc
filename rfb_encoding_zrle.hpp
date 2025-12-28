@@ -17,7 +17,7 @@ namespace rfb {
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Encoded data as byte vector (including 4-byte length prefix)
-std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
+std::vector<U8> encodeZrle(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
 
 // Decode pixel data from ZRLE encoding
 // Parameters:
@@ -26,7 +26,7 @@ std::vector<U8> encode_zrle(const std::vector<U32>& pixels, U16 width, U16 heigh
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data
 // Returns: Decoded pixel values (width * height pixels)
-std::vector<U32> decode_zrle(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
+std::vector<U32> decodeZrle(const std::vector<U8>& data, U16 width, U16 height, const PixelFormat& format);
 
 }
 

@@ -14,14 +14,14 @@ namespace rfb {
 //   src_x: Source X position in framebuffer to copy from
 //   src_y: Source Y position in framebuffer to copy from
 // Returns: Encoded data as byte vector (4 bytes: src_x, src_y)
-std::vector<U8> encode_copyrect(U16 src_x, U16 src_y);
+std::vector<U8> encodeCopyrect(U16 src_x, U16 src_y);
 
 // Decode CopyRect data
 // Parameters:
 //   data: Encoded CopyRect data (4 bytes)
 //   src_x: Output parameter for source X position
 //   src_y: Output parameter for source Y position
-void decode_copyrect(const std::vector<U8>& data, U16& src_x, U16& src_y);
+void decodeCopyrect(const std::vector<U8>& data, U16& src_x, U16& src_y);
 
 }
 
