@@ -102,7 +102,7 @@ On Windows with Strawberry Perl's MinGW toolchain both OpenSSL and zlib are alre
 ## Building
 
 ```bash
-git clone https://gitlab.centlake.local/es/cpp-vnc.git
+git clone https://github.com/centlake/cpp-vnc.git
 cd cpp-vnc
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
@@ -483,14 +483,12 @@ Choose encodings based on your use case:
 
 ## Contributing
 
-This is an internal project. For bug reports or feature requests, please create an issue in GitLab.
+Bug reports and pull requests are welcome on GitHub.
 
-### Development Guidelines
-- Follow the coding standards in [cpp-coding-standard-prompt.md](cpp-coding-standard-prompt.md)
-- Write tests for all new features
+- Write tests for new features (`tests/`); the suite must stay green on Windows and Linux
 - Maintain RFC 6143 compliance
-- Document public APIs
-- Run all tests before submitting merge requests
+- Document public APIs in the headers
+- Keep the library free of `#ifdef` platform code outside `rfb_platform*.hpp`
 
 ## References
 
@@ -501,20 +499,14 @@ This is an internal project. For bug reports or feature requests, please create 
 
 ## License
 
-Internal project - License TBD
+Apache License 2.0 - see [LICENSE](LICENSE).
+
+Bundled third-party code: `third_party/stb_image_write.h` (public domain / MIT, Sean Barrett), `rfc6143.txt` (IETF Trust).
 
 ## Version
 
-Current Version: 0.2.0 — see [CHANGELOG.md](CHANGELOG.md)
+Current Version: 0.2.0 - see [CHANGELOG.md](CHANGELOG.md)
 
 ## Authors
 
-- Development Team at Centlake
-
-## Project Status
-
-Active development. Core functionality complete. See [CHANGELOG](CHANGELOG.md) for version history.
-
-## Support
-
-For support, please contact the development team through GitLab issues.
+Centlake Software AB

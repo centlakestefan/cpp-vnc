@@ -12,7 +12,7 @@ of this library (`testvnc`, `tapto-vnc`) back into the library.
 - Examples moved to `examples/` (`vnc_client.cpp`, `vnc_server.cpp`, new `vnc_smoketest.cpp`);
   `stb_image_write.h` to `third_party/`.
 - MinGW builds link the GCC runtime statically.
-- CI runs the whole test suite on both platforms (previously only built the client).
+- CI (GitHub Actions, Linux + Windows) runs the whole test suite; previously only the client was built.
 
 ### Fixed (upstreamed from tapto-vnc's vendored copy)
 - `rfb_handshake.cpp`: `serialize(ProtocolVersion)` wrote 13 bytes into a 12-byte vector (one-byte heap overflow on every connection).
