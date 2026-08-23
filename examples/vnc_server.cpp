@@ -36,11 +36,11 @@ void draw_test_pattern() {
             U8 g = static_cast<U8>((y * 255) / height);
             U8 b = 128;
             rfb::U32 pixel = (r << 16) | (g << 8) | b;
-            framebuffer.set_pixel(x, y, pixel);
+            framebuffer.setPixel(x, y, pixel);
         }
     }
     
-    framebuffer.mark_all_dirty();
+    framebuffer.markAllDirty();
 }
 
 // Animate the framebuffer
@@ -60,8 +60,8 @@ void animate_framebuffer() {
     rfb::U32 color = (r << 16) | (g << 8) | b;
     
     // Draw the rectangle
-    framebuffer.fill_rectangle(x, y, rect_size, rect_size, color);
-    framebuffer.mark_dirty(x, y, rect_size, rect_size);
+    framebuffer.fillRectangle(x, y, rect_size, rect_size, color);
+    framebuffer.markDirty(x, y, rect_size, rect_size);
     
     animation_frame++;
 }
@@ -72,7 +72,7 @@ void send_update_to_session(rfb::ServerSession* session) {
         return;
     }
     
-    const auto& dirty_regions = framebuffer.get_dirty_regions();
+    const auto& dirty_regions = framebuffer.getDirtyRegions();
     if (dirty_regions.empty()) {
         return;
     }
@@ -81,20 +81,20 @@ void send_update_to_session(rfb::ServerSession* session) {
     rfb::FramebufferUpdateMsg update_msg;
     
     // Get client pixel format for conversion
-    const rfb::PixelFormat& client_pf = session->client_pixel_format();
+    const rfb::PixelFormat& client_pf = session->clientPixelFormat();
     const rfb::PixelFormat& server_pf = framebuffer.pixelFormat();
     
     // Convert dirty regions to rectangles
     for (const auto& rect : dirty_regions) {
-        rfb::RectangleHeader rect_header;
-        rect_header.x_position = rect.x;
-        rect_header.y_position = rect.y;
+        rfb::Rectangle rect_header;
+        rect_header.xPosition = rect.x;
+        rect_header.yPosition = rect.y;
         rect_header.width = rect.width;
         rect_header.height = rect.height;
         rect_header.encodingType = static_cast<rfb::S32>(rfb::EncodingType::Raw);
         
         // Get pixel data for this rectangle
-        std::vector<rfb::U32> pixels = framebuffer.get_rectangle(
+        std::vector<rfb::U32> pixels = framebuffer.getRectangle(
             rect.x, rect.y, rect.width, rect.height);
         
         // Convert pixels and write to buffer
@@ -103,7 +103,7 @@ void send_update_to_session(rfb::ServerSession* session) {
         
         for (rfb::U32 pixel : pixels) {
             // Convert pixel from server format to client format
-            rfb::U32 converted = rfb::convert_pixel(pixel, server_pf, client_pf);
+            rfb::U32 converted = rfb::convertPixel(pixel, server_pf, client_pf);
             
             // Write pixel bytes
             for (U8 i = 0; i < bytes_per_pixel; ++i) {
@@ -115,7 +115,7 @@ void send_update_to_session(rfb::ServerSession* session) {
     }
     
     // Send update to session
-    session->send_framebuffer_update(update_msg);
+    session->sendFramebufferUpdate(update_msg);
 }
 
 int main(int argc, char* argv[]) {
@@ -156,7 +156,7 @@ int main(int argc, char* argv[]) {
     const U16 fb_width = 800;
     const U16 fb_height = 600;
     
-    rfb::PixelFormat pf = rfb::pixel_format_rgb888();
+    rfb::PixelFormat pf = rfb::pixelFormatRgb888();
     framebuffer.initialize(fb_width, fb_height, pf);
     
     std::cout << "Framebuffer: " << fb_width << "x" << fb_height << "\n";
@@ -167,33 +167,33 @@ int main(int argc, char* argv[]) {
     
     // Create server
     rfb::Server server;
-    server.set_framebuffer_size(fb_width, fb_height);
-    server.set_pixel_format(pf);
-    server.set_name("VNC Server Example");
+    server.setFramebufferSize(fb_width, fb_height);
+    server.setPixelFormat(pf);
+    server.setName("VNC Server Example");
     if (!password.empty()) {
-        server.set_password(password);
+        server.setPassword(password);
     }
     
     // Setup callbacks
     rfb::ServerCallbacks callbacks;
     
-    callbacks.on_client_connected = [](rfb::ServerSession* session) {
+    callbacks.onClientConnected = [](rfb::ServerSession* session) {
         std::cout << "\n=== Client connected ===\n";
-        std::cout << "Address: " << session->peer_address() << "\n";
+        std::cout << "Address: " << session->peerAddress() << "\n";
     };
     
-    callbacks.on_client_disconnected = [](rfb::ServerSession* session) {
+    callbacks.onClientDisconnected = [](rfb::ServerSession* session) {
         std::cout << "\n=== Client disconnected ===\n";
-        std::cout << "Address: " << session->peer_address() << "\n";
+        std::cout << "Address: " << session->peerAddress() << "\n";
     };
     
-    callbacks.on_set_pixel_format = [](rfb::ServerSession* session, const rfb::PixelFormat& pf) {
+    callbacks.onSetPixelFormat = [](rfb::ServerSession* session, const rfb::PixelFormat& pf) {
         std::cout << "\n--- Client set pixel format ---\n";
         std::cout << "Bits per pixel: " << static_cast<int>(pf.bitsPerPixel) << "\n";
         std::cout << "Depth: " << static_cast<int>(pf.depth) << "\n";
     };
     
-    callbacks.on_set_encodings = [](rfb::ServerSession* session, const std::vector<rfb::S32>& encodings) {
+    callbacks.onSetEncodings = [](rfb::ServerSession* session, const std::vector<rfb::S32>& encodings) {
         std::cout << "\n--- Client set encodings ---\n";
         std::cout << "Number of encodings: " << encodings.size() << "\n";
         std::cout << "Encodings:";
@@ -203,7 +203,7 @@ int main(int argc, char* argv[]) {
         std::cout << "\n";
     };
     
-    callbacks.on_framebuffer_update_request = [](rfb::ServerSession* session, 
+    callbacks.onFramebufferUpdateRequest = [](rfb::ServerSession* session, 
                                                    rfb::U16 x, rfb::U16 y, 
                                                    rfb::U16 width, rfb::U16 height, 
                                                    bool incremental) {
@@ -213,22 +213,22 @@ int main(int argc, char* argv[]) {
         
         // If non-incremental, mark the requested region as dirty
         if (!incremental) {
-            framebuffer.mark_dirty(x, y, width, height);
+            framebuffer.markDirty(x, y, width, height);
         }
         
         // Send update to this session
         send_update_to_session(session);
         
         // Clear dirty regions after sending
-        framebuffer.clear_dirty_regions();
+        framebuffer.clearDirtyRegions();
     };
     
-    callbacks.on_key_event = [](rfb::ServerSession* session, rfb::U32 key, bool down) {
+    callbacks.onKeyEvent = [](rfb::ServerSession* session, rfb::U32 key, bool down) {
         std::cout << "\n--- Key event ---\n";
         std::cout << "Key: 0x" << std::hex << key << std::dec << " (" << (down ? "down" : "up") << ")\n";
     };
     
-    callbacks.on_pointer_event = [](rfb::ServerSession* session, rfb::U8 button_mask, 
+    callbacks.onPointerEvent = [](rfb::ServerSession* session, rfb::U8 button_mask, 
                                      rfb::U16 x, rfb::U16 y) {
         std::cout << "\n--- Pointer event ---\n";
         std::cout << "Position: (" << x << "," << y << ")\n";
@@ -250,7 +250,7 @@ int main(int argc, char* argv[]) {
                         int dist_x = dx - radius;
                         int dist_y = dy - radius;
                         if (dist_x * dist_x + dist_y * dist_y <= radius * radius) {
-                            framebuffer.set_pixel(px, py, 0xFFFFFF); // White
+                            framebuffer.setPixel(px, py, 0xFFFFFF); // White
                         }
                     }
                 }
@@ -263,12 +263,12 @@ int main(int argc, char* argv[]) {
             S32 dirty_h = std::min(static_cast<S32>(framebuffer.height()) - dirty_y, radius * 2);
             
             if (dirty_w > 0 && dirty_h > 0) {
-                framebuffer.mark_dirty(dirty_x, dirty_y, dirty_w, dirty_h);
+                framebuffer.markDirty(dirty_x, dirty_y, dirty_w, dirty_h);
             }
         }
     };
     
-    callbacks.on_client_cut_text = [](rfb::ServerSession* session, const std::string& text) {
+    callbacks.onClientCutText = [](rfb::ServerSession* session, const std::string& text) {
         std::cout << "\n--- Client cut text ---\n";
         std::cout << "Text (" << text.length() << " bytes): " << text << "\n";
     };
@@ -277,7 +277,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "\nERROR: " << error << "\n";
     };
     
-    server.set_callbacks(callbacks);
+    server.setCallbacks(callbacks);
     
     // Start server
     try {
@@ -291,12 +291,12 @@ int main(int argc, char* argv[]) {
         auto last_animation_time = std::chrono::steady_clock::now();
         const auto animation_interval = std::chrono::milliseconds(50); // 20 FPS
         
-        while (server.is_running()) {
+        while (server.isRunning()) {
             // Accept new clients
-            server.accept_client();
+            server.acceptClient();
             
             // Process messages from connected clients
-            server.process_messages();
+            server.processMessages();
             
             // Animate framebuffer periodically
             auto now = std::chrono::steady_clock::now();
@@ -308,7 +308,7 @@ int main(int argc, char* argv[]) {
                     send_update_to_session(session_ptr.get());
                 }
                 
-                framebuffer.clear_dirty_regions();
+                framebuffer.clearDirtyRegions();
                 last_animation_time = now;
             }
             

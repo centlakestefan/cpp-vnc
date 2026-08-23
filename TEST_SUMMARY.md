@@ -168,7 +168,24 @@ Comprehensive test suite for the RFB (Remote Framebuffer) Protocol library imple
 
 **Total Tests: ~35 test cases**
 
-### 14. Integration Tests (`rfb_integration_test.cpp`)
+### 14. Client Tests (`rfb_client_test.cpp`)
+An in-process fake RFB 3.8 server (raw sockets, so it can misbehave) drives `rfb::Client`:
+- Handshake initialises `framebuffer()` to the advertised size
+- Raw rectangles, CopyRect and DesktopSize are composited into the framebuffer
+- Out-of-bounds rectangles are clipped, not fatal
+- `setPixelFormat()` switches the decoder and converts existing pixels
+- Disconnect detection: clean FIN, abortive RST (fails without the `POLLHUP` fix), and a silent-but-alive peer that must *not* be declared dead
+
+**Total Tests: 10 test cases**
+
+### 15. WebSocket Transport (`rfb_websocket_test.cpp`)
+- Construction, state, move semantics, factory
+- URL parsing, including rejection of whitespace/control characters and verify-by-default for `wss://`
+- HTTP upgrade against a loopback fake server: `Sec-WebSocket-Protocol: binary` is offered, `Sec-Websocket-Accept` matches case-insensitively, a wrong accept value and a zero-byte close are both reported
+
+**Total Tests: 16 test cases**
+
+### 16. Integration Tests (`rfb_integration_test.cpp`)
 Comprehensive integration tests for client-server communication:
 
 #### Connection and Handshake Tests:
@@ -250,32 +267,12 @@ Each integration test uses real network connections (localhost) and spawns serve
 
 ## Test Execution
 
-To run all tests:
 ```bash
-bazel test //...
-```
-
-To run a specific test suite:
-```bash
-bazel test //:rfb_buffer_test
-bazel test //:rfb_pixel_format_test
-bazel test //:rfb_messages_test
-bazel test //:rfb_integration_test
-# ... etc
-```
-
-To run only unit tests (exclude integration):
-```bash
-bazel test //:rfb_buffer_test //:rfb_pixel_format_test //:rfb_messages_test \
-           //:rfb_server_messages_test //:rfb_handshake_test //:rfb_security_test \
-           //:rfb_framebuffer_test //:rfb_encoding_raw_test //:rfb_encoding_copyrect_test \
-           //:rfb_encoding_rre_test //:rfb_encoding_hextile_test //:rfb_encoding_trle_test \
-           //:rfb_encoding_zrle_test
-```
-
-To run only integration tests:
-```bash
-bazel test //:rfb_integration_test
+cmake -S . -B build -G Ninja && cmake --build build
+ctest --test-dir build --output-on-failure      # everything (397 cases)
+ctest --test-dir build -R ClientTest            # one suite by gtest name
+ctest --test-dir build -E Integration           # exclude the integration suite
+./build/rfb_websocket_test --gtest_filter='*Handshake*'
 ```
 
 ## Test Framework

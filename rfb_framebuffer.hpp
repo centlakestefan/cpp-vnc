@@ -6,32 +6,32 @@
 
 namespace rfb {
 
-// Rectangle structure for region tracking
-struct Rectangle {
+// Region structure for region tracking
+struct Region {
     U16 x;
     U16 y;
     U16 width;
     U16 height;
     
-    Rectangle() : x(0), y(0), width(0), height(0) {}
-    Rectangle(U16 x_, U16 y_, U16 w, U16 h) : x(x_), y(y_), width(w), height(h) {}
+    Region() : x(0), y(0), width(0), height(0) {}
+    Region(U16 x_, U16 y_, U16 w, U16 h) : x(x_), y(y_), width(w), height(h) {}
     
-    bool operator<(const Rectangle& other) const {
+    bool operator<(const Region& other) const {
         if (y != other.y) return y < other.y;
         if (x != other.x) return x < other.x;
         if (height != other.height) return height < other.height;
         return width < other.width;
     }
     
-    bool operator==(const Rectangle& other) const {
+    bool operator==(const Region& other) const {
         return x == other.x && y == other.y && width == other.width && height == other.height;
     }
     
     // Check if this rectangle intersects with another
-    bool intersects(const Rectangle& other) const;
+    bool intersects(const Region& other) const;
     
     // Get the intersection of two rectangles
-    Rectangle intersection(const Rectangle& other) const;
+    Region intersection(const Region& other) const;
     
     // Check if a point is inside the rectangle
     bool contains(U16 px, U16 py) const;
@@ -61,7 +61,7 @@ public:
     const std::vector<U32>& pixels() const { return m_pixels; }
     std::vector<U32>& pixels() { return m_pixels; }
     
-    // Rectangle operations - copy rectangle data
+    // Region operations - copy rectangle data
     // Get pixels from a rectangle region
     std::vector<U32> getRectangle(U16 x, U16 y, U16 w, U16 h) const;
     
@@ -77,13 +77,13 @@ public:
     // Dirty region tracking for efficient updates
     // Mark a region as dirty (needs to be sent to clients)
     void markDirty(U16 x, U16 y, U16 w, U16 h);
-    void markDirty(const Rectangle& rect);
+    void markDirty(const Region& rect);
     
     // Mark entire framebuffer as dirty
     void markAllDirty();
     
     // Get all dirty regions
-    const std::set<Rectangle>& getDirtyRegions() const { return m_dirtyRegions; }
+    const std::set<Region>& getDirtyRegions() const { return m_dirtyRegions; }
     
     // Clear all dirty regions
     void clearDirtyRegions();
@@ -102,7 +102,7 @@ private:
     U16 m_height;
     PixelFormat m_format;
     std::vector<U32> m_pixels;  // Pixel data in row-major order
-    std::set<Rectangle> m_dirtyRegions;
+    std::set<Region> m_dirtyRegions;
     
     // Helper to check bounds
     void checkBounds(U16 x, U16 y) const;

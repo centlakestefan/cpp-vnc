@@ -20,8 +20,14 @@ namespace rfb {
 std::vector<U8> encodeZrle(const std::vector<U32>& pixels, U16 width, U16 height, const PixelFormat& format);
 
 // Decode pixel data from ZRLE encoding
+//
+// Note the asymmetry with encodeZrle: ZRLE uses one zlib stream for the
+// whole connection, so the inflate state cannot live in a stateless
+// decoder. Client owns the stream, strips the 4-byte length prefix and
+// inflates the payload, and hands the *uncompressed* tile data in here.
+//
 // Parameters:
-//   data: Encoded ZRLE data (including 4-byte length prefix)
+//   data: Inflated ZRLE tile data (no length prefix, no zlib framing)
 //   width: Width of the rectangle
 //   height: Height of the rectangle
 //   format: Pixel format describing the pixel data

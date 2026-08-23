@@ -1,0 +1,162 @@
+cmake_minimum_required(VERSION 3.16)
+project(cpp-vnc VERSION 0.2.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+option(CPP_VNC_BUILD_TESTS    "Build the gtest suite"                       ON)
+option(CPP_VNC_BUILD_EXAMPLES "Build the example client/server binaries"    ON)
+option(CPP_VNC_BUILD_VMWARE   "Build the VMware WebMKS console helper (needs cpp-httplib + nlohmann_json)" ON)
+
+# --- Dependencies -----------------------------------------------------------
+# OpenSSL: DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS
+# for wss://. zlib: ZRLE.
+find_package(OpenSSL REQUIRED)
+find_package(ZLIB REQUIRED)
+
+include(FetchContent)
+
+if(CPP_VNC_BUILD_VMWARE)
+  set(JSON_BuildTests OFF CACHE INTERNAL "")
+  FetchContent_Declare(nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG        v3.11.3
+    GIT_SHALLOW    TRUE)
+  set(HTTPLIB_REQUIRE_OPENSSL ON CACHE INTERNAL "")
+  FetchContent_Declare(httplib
+    GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+    GIT_TAG        v0.15.3
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(nlohmann_json httplib)
+endif()
+
+if(CPP_VNC_BUILD_TESTS)
+  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG        v1.17.0
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(googletest)
+  enable_testing()
+endif()
+
+# Declared after FetchContent so the fetched dependencies keep their own
+# Windows defines. NOMINMAX: <windows.h> defines min/max macros that break
+# std::min/std::max under MSVC. WIN32_LEAN_AND_MEAN keeps winsock.h out when
+# winsock2.h is in use.
+if(WIN32)
+  add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+# MinGW: link the GCC runtime statically so the binaries do not depend on
+# whichever libstdc++-6.dll happens to be first on PATH.
+if(MINGW)
+  add_link_options(-static-libgcc -static-libstdc++)
+endif()
+
+function(cpp_vnc_warnings target)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /EHsc /utf-8)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+  endif()
+endfunction()
+
+# --- Library ----------------------------------------------------------------
+add_library(rfb STATIC
+  rfb_buffer.cpp
+  rfb_client.cpp
+  rfb_connection.cpp
+  rfb_encoding_copyrect.cpp
+  rfb_encoding_hextile.cpp
+  rfb_encoding_manager.cpp
+  rfb_encoding_raw.cpp
+  rfb_encoding_rre.cpp
+  rfb_encoding_trle.cpp
+  rfb_encoding_zrle.cpp
+  rfb_framebuffer.cpp
+  rfb_handshake.cpp
+  rfb_messages.cpp
+  rfb_pixel_format.cpp
+  rfb_pseudo_encodings.cpp
+  rfb_security.cpp
+  rfb_server.cpp
+  rfb_server_messages.cpp
+  rfb_transport.cpp
+  rfb_websocket.cpp
+)
+add_library(cpp-vnc::rfb ALIAS rfb)
+target_include_directories(rfb PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rfb PUBLIC OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
+if(WIN32)
+  target_link_libraries(rfb PUBLIC ws2_32 crypt32)
+endif()
+cpp_vnc_warnings(rfb)
+
+# --- VMware WebMKS console helper -------------------------------------------
+if(CPP_VNC_BUILD_VMWARE)
+  add_library(rfb_vmware STATIC rfb_vmware_console.cpp)
+  add_library(cpp-vnc::rfb_vmware ALIAS rfb_vmware)
+  target_include_directories(rfb_vmware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(rfb_vmware
+    PRIVATE nlohmann_json::nlohmann_json httplib::httplib OpenSSL::SSL OpenSSL::Crypto)
+  target_compile_definitions(rfb_vmware PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+  cpp_vnc_warnings(rfb_vmware)
+endif()
+
+# --- Examples ---------------------------------------------------------------
+if(CPP_VNC_BUILD_EXAMPLES)
+  add_executable(vnc-client examples/vnc_client.cpp)
+  target_link_libraries(vnc-client PRIVATE rfb)
+  target_include_directories(vnc-client SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+
+  add_executable(vnc-server examples/vnc_server.cpp)
+  target_link_libraries(vnc-server PRIVATE rfb)
+
+  add_executable(vnc-smoketest examples/vnc_smoketest.cpp)
+  target_link_libraries(vnc-smoketest PRIVATE rfb)
+  target_include_directories(vnc-smoketest SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+  if(CPP_VNC_BUILD_VMWARE)
+    target_link_libraries(vnc-smoketest PRIVATE rfb_vmware)
+    target_compile_definitions(vnc-smoketest PRIVATE CPP_VNC_HAVE_VMWARE=1)
+  endif()
+
+  foreach(exe vnc-client vnc-server vnc-smoketest)
+    cpp_vnc_warnings(${exe})
+  endforeach()
+  install(TARGETS vnc-client vnc-server vnc-smoketest RUNTIME DESTINATION bin)
+endif()
+
+# --- Tests ------------------------------------------------------------------
+if(CPP_VNC_BUILD_TESTS)
+  include(GoogleTest)
+  set(CPP_VNC_TESTS
+    rfb_buffer_test
+    rfb_pixel_format_test
+    rfb_messages_test
+    rfb_server_messages_test
+    rfb_handshake_test
+    rfb_security_test
+    rfb_framebuffer_test
+    rfb_encoding_raw_test
+    rfb_encoding_copyrect_test
+    rfb_encoding_rre_test
+    rfb_encoding_hextile_test
+    rfb_encoding_trle_test
+    rfb_encoding_zrle_test
+    rfb_websocket_test
+    rfb_client_test
+    rfb_integration_test
+  )
+  foreach(t ${CPP_VNC_TESTS})
+    add_executable(${t} ${t}.cpp)
+    target_link_libraries(${t} PRIVATE rfb GTest::gtest_main)
+    gtest_discover_tests(${t} DISCOVERY_TIMEOUT 60)
+  endforeach()
+endif()

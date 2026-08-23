@@ -131,7 +131,7 @@ namespace {
                     
                     // Create subrectangle for this run
                     RRESubrect subrect;
-                    subrect.pixel_value = run_pixel;
+                    subrect.pixelValue = run_pixel;
                     subrect.x = run_start;
                     subrect.y = y;
                     subrect.width = x - run_start;
@@ -180,7 +180,7 @@ std::vector<U8> encodeRre(const std::vector<U32>& pixels, U16 width, U16 height,
     // Write each subrectangle
     for (const auto& subrect : subrects) {
         // Pixel value
-        pixel_to_bytes(subrect.pixel_value, &buffer[offset], bytes_per_pixel, format);
+        pixel_to_bytes(subrect.pixelValue, &buffer[offset], bytes_per_pixel, format);
         offset += bytes_per_pixel;
         
         // x-position (U16, big-endian)
@@ -232,7 +232,7 @@ std::vector<U32> decodeRre(const std::vector<U8>& data, U16 width, U16 height, c
     // Process each subrectangle
     for (U32 i = 0; i < num_subrects; ++i) {
         // Read pixel value
-        U32 pixel_value = bytes_to_pixel(&data[offset], bytes_per_pixel, format);
+        U32 pixelValue = bytes_to_pixel(&data[offset], bytes_per_pixel, format);
         offset += bytes_per_pixel;
         
         // Read x-position (U16, big-endian)
@@ -256,7 +256,7 @@ std::vector<U32> decodeRre(const std::vector<U8>& data, U16 width, U16 height, c
             for (U16 dx = 0; dx < w; ++dx) {
                 size_t index = static_cast<size_t>(y + dy) * width + (x + dx);
                 if (index < pixel_count) {
-                    pixels[index] = pixel_value;
+                    pixels[index] = pixelValue;
                 }
             }
         }

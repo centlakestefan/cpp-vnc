@@ -381,9 +381,22 @@ std::vector<U32> decodeHextile(const std::vector<U8>& data, U16 width, U16 heigh
                         U8 sw = ((wh >> 4) & 0x0F) + 1;
                         U8 sh = (wh & 0x0F) + 1;
                         
+                        // Clip in x and y separately. Testing only the linear index
+                        // lets a subrect that overruns the right edge wrap onto
+                        // the next row, painting its colour into unrelated
+                        // pixels — the encoded nibbles permit sx+sw up to 31,
+                        // past the 16-pixel tile.
+                        //
+                        // Hardening only. Measured against a real server this
+                        // changes nothing (0 differing pixels), because a
+                        // conforming server keeps subrects inside their tile.
                         for (U8 y = 0; y < sh; ++y) {
+                            const int py = tile_y + sy + y;
+                            if (py < 0 || py >= static_cast<int>(height)) continue;
                             for (U8 x = 0; x < sw; ++x) {
-                                size_t index = static_cast<size_t>(tile_y + sy + y) * width + (tile_x + sx + x);
+                                const int px = tile_x + sx + x;
+                                if (px < 0 || px >= static_cast<int>(width)) continue;
+                                const size_t index = static_cast<size_t>(py) * width + px;
                                 if (index < pixel_count) {
                                     pixels[index] = subrect_pixel;
                                 }

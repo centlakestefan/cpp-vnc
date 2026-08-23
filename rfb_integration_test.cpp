@@ -4,6 +4,7 @@
 #include <atomic>
 #include <vector>
 #include <memory>
+#include <mutex>
 #include "rfb_server.hpp"
 #include "rfb_client.hpp"
 #include "rfb_framebuffer.hpp"
@@ -25,25 +26,43 @@ protected:
     }
     
     void TearDown() override {
-        if (client_ && client_->is_connected()) {
+        if (client_ && client_->isConnected()) {
             client_->disconnect();
         }
-        if (server_ && server_->is_running()) {
-            server_->stop();
+        stop_server();
+    }
+
+    // Server is not thread-safe, and the tests drive it both from the
+    // background thread and from the test body, so every call goes through
+    // this lock.
+    void pump_server() {
+        std::lock_guard<std::mutex> lock(server_mutex_);
+        if (server_->isRunning()) {
+            server_->acceptClient();
+            server_->processMessages();
         }
-        
-        // Give time for resources to be released
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    void stop_server() {
+        {
+            std::lock_guard<std::mutex> lock(server_mutex_);
+            if (server_ && server_->isRunning()) {
+                server_->stop();
+            }
+        }
+        if (server_thread_.joinable()) {
+            server_thread_.join();
+        }
     }
     
     // Helper to setup a basic server
     void setup_server(const std::string& password = "", U16 width = 800, U16 height = 600) {
-        PixelFormat pf = pixel_format_rgb888();
-        server_->set_framebuffer_size(width, height);
-        server_->set_pixel_format(pf);
-        server_->set_name("Test Server");
+        PixelFormat pf = pixelFormatRgb888();
+        server_->setFramebufferSize(width, height);
+        server_->setPixelFormat(pf);
+        server_->setName("Test Server");
         if (!password.empty()) {
-            server_->set_password(password);
+            server_->setPassword(password);
         }
     }
     
@@ -51,10 +70,12 @@ protected:
     void start_server_thread() {
         server_thread_ = std::thread([this]() {
             try {
-                server_->start(display_);
-                while (server_->is_running()) {
-                    server_->accept_client();
-                    server_->process_messages();
+                {
+                    std::lock_guard<std::mutex> lock(server_mutex_);
+                    server_->start(display_);
+                }
+                while (server_->isRunning()) {
+                    pump_server();
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
             } catch (const std::exception& e) {
@@ -72,7 +93,7 @@ protected:
         
         // Process initial messages
         for (int i = 0; i < 10 && !client_connected_; ++i) {
-            client_->process_message();
+            client_->processMessage();
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
@@ -81,6 +102,7 @@ protected:
     std::unique_ptr<Server> server_;
     std::unique_ptr<Client> client_;
     std::thread server_thread_;
+    std::mutex server_mutex_;
     std::string server_error_;
     std::atomic<bool> client_connected_{false};
 };
@@ -91,36 +113,35 @@ TEST_F(RFBIntegrationTest, BasicConnectionNoAuth) {
     
     bool client_connected = false;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         client_connected = true;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
     bool connection_established = false;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         connection_established = true;
-        EXPECT_EQ(init.framebuffer_width, 800);
-        EXPECT_EQ(init.framebuffer_height, 600);
+        EXPECT_EQ(init.framebufferWidth, 800);
+        EXPECT_EQ(init.framebufferHeight, 600);
         EXPECT_EQ(init.name, "Test Server");
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     EXPECT_NO_THROW(connect_client());
     
     // Wait for callbacks
     for (int i = 0; i < 50 && (!client_connected || !connection_established); ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     EXPECT_TRUE(client_connected);
     EXPECT_TRUE(connection_established);
-    EXPECT_TRUE(client_->is_connected());
+    EXPECT_TRUE(client_->isConnected());
 }
 
 // Test 2: Connection with VNC authentication
@@ -130,27 +151,26 @@ TEST_F(RFBIntegrationTest, ConnectionWithVNCAuth) {
     
     bool client_connected = false;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         client_connected = true;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
     bool connection_established = false;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         connection_established = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     EXPECT_NO_THROW(connect_client(password));
     
     // Wait for callbacks
     for (int i = 0; i < 50 && (!client_connected || !connection_established); ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -163,23 +183,23 @@ TEST_F(RFBIntegrationTest, FailedAuthentication) {
     setup_server("correct_password");
     
     ServerCallbacks server_callbacks;
-    server_callbacks.on_error = [](const std::string& error) {
+    server_callbacks.onError = [](const std::string& error) {
         // Error expected
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
     bool error_occurred = false;
-    client_callbacks.on_error = [&](const std::string& error) {
+    client_callbacks.onError = [&](const std::string& error) {
         error_occurred = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     EXPECT_THROW(connect_client("wrong_password"), std::exception);
     
-    EXPECT_FALSE(client_->is_connected());
+    EXPECT_FALSE(client_->isConnected());
 }
 
 // Test 4: Set pixel format message
@@ -189,42 +209,41 @@ TEST_F(RFBIntegrationTest, SetPixelFormat) {
     bool pixel_format_changed = false;
     PixelFormat received_format;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_set_pixel_format = [&](ServerSession* session, const PixelFormat& pf) {
+    server_callbacks.onSetPixelFormat = [&](ServerSession* session, const PixelFormat& pf) {
         pixel_format_changed = true;
         received_format = pf;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Send set pixel format
-    PixelFormat new_format = pixel_format_rgb565();
-    client_->set_pixel_format(new_format);
+    PixelFormat new_format = pixelFormatRgb565();
+    client_->setPixelFormat(new_format);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !pixel_format_changed; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     EXPECT_TRUE(pixel_format_changed);
-    EXPECT_EQ(received_format.bits_per_pixel, new_format.bits_per_pixel);
+    EXPECT_EQ(received_format.bitsPerPixel, new_format.bitsPerPixel);
     EXPECT_EQ(received_format.depth, new_format.depth);
 }
 
@@ -235,27 +254,26 @@ TEST_F(RFBIntegrationTest, SetEncodings) {
     bool encodings_changed = false;
     std::vector<S32> received_encodings;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_set_encodings = [&](ServerSession* session, const std::vector<S32>& encodings) {
+    server_callbacks.onSetEncodings = [&](ServerSession* session, const std::vector<S32>& encodings) {
         encodings_changed = true;
         received_encodings = encodings;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -266,11 +284,11 @@ TEST_F(RFBIntegrationTest, SetEncodings) {
         static_cast<S32>(EncodingType::RRE),
         static_cast<S32>(EncodingType::Hextile)
     };
-    client_->set_encodings(encodings);
+    client_->setEncodings(encodings);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !encodings_changed; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -287,14 +305,14 @@ TEST_F(RFBIntegrationTest, FramebufferUpdateRequest) {
     
     // Setup framebuffer with test data
     Framebuffer fb;
-    PixelFormat pf = pixel_format_rgb888();
+    PixelFormat pf = pixelFormatRgb888();
     fb.initialize(800, 600, pf);
-    fb.fill_rectangle(0, 0, 800, 600, 0xFF0000); // Red background
-    fb.mark_all_dirty();
+    fb.fillRectangle(0, 0, 800, 600, 0xFF0000); // Red background
+    fb.markAllDirty();
     
     bool update_requested = false;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_framebuffer_update_request = [&](ServerSession* session, 
+    server_callbacks.onFramebufferUpdateRequest = [&](ServerSession* session, 
                                                            U16 x, U16 y, 
                                                            U16 width, U16 height, 
                                                            bool incremental) {
@@ -302,63 +320,62 @@ TEST_F(RFBIntegrationTest, FramebufferUpdateRequest) {
         
         // Create simple framebuffer update
         FramebufferUpdateMsg update_msg;
-        RectangleHeader rect;
-        rect.x_position = x;
-        rect.y_position = y;
+        Rectangle rect;
+        rect.xPosition = x;
+        rect.yPosition = y;
         rect.width = std::min(width, static_cast<U16>(100)); // Small region for test
         rect.height = std::min(height, static_cast<U16>(100));
-        rect.encoding_type = static_cast<S32>(EncodingType::Raw);
+        rect.encodingType = static_cast<S32>(EncodingType::Raw);
         
         // Fill with test data (red pixels)
         size_t pixel_count = rect.width * rect.height;
-        rect.pixel_data.resize(pixel_count * 4);
+        rect.pixelData.resize(pixel_count * 4);
         for (size_t i = 0; i < pixel_count; ++i) {
-            rect.pixel_data[i * 4 + 0] = 0x00; // B
-            rect.pixel_data[i * 4 + 1] = 0x00; // G
-            rect.pixel_data[i * 4 + 2] = 0xFF; // R
-            rect.pixel_data[i * 4 + 3] = 0x00; // padding
+            rect.pixelData[i * 4 + 0] = 0x00; // B
+            rect.pixelData[i * 4 + 1] = 0x00; // G
+            rect.pixelData[i * 4 + 2] = 0xFF; // R
+            rect.pixelData[i * 4 + 3] = 0x00; // padding
         }
         
         update_msg.rectangles.push_back(rect);
-        session->send_framebuffer_update(update_msg);
+        session->sendFramebufferUpdate(update_msg);
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     bool update_received = false;
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_callbacks.on_framebuffer_update = [&](const FramebufferUpdateMsg& msg) {
+    client_callbacks.onFramebufferUpdate = [&](const FramebufferUpdateMsg& msg) {
         update_received = true;
         EXPECT_GT(msg.rectangles.size(), 0);
         if (msg.rectangles.size() > 0) {
             const auto& rect = msg.rectangles[0];
-            EXPECT_EQ(rect.encoding_type, static_cast<S32>(EncodingType::Raw));
-            EXPECT_GT(rect.pixel_data.size(), 0);
+            EXPECT_EQ(rect.encodingType, static_cast<S32>(EncodingType::Raw));
+            EXPECT_GT(rect.pixelData.size(), 0);
         }
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Request framebuffer update
-    client_->request_framebuffer_update(0, 0, 800, 600, false);
+    client_->requestFramebufferUpdate(0, 0, 800, 600, false);
     
     // Wait for request and response
     for (int i = 0; i < 100 && (!update_requested || !update_received); ++i) {
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -374,38 +391,37 @@ TEST_F(RFBIntegrationTest, KeyEvent) {
     U32 received_key = 0;
     bool received_down = false;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_key_event = [&](ServerSession* session, U32 key, bool down) {
+    server_callbacks.onKeyEvent = [&](ServerSession* session, U32 key, bool down) {
         key_received = true;
         received_key = key;
         received_down = down;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Send key event (key code for 'A' pressed)
     const U32 test_key = 0x41;
-    client_->send_key_event(test_key, true);
+    client_->sendKeyEvent(test_key, true);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !key_received; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -423,29 +439,28 @@ TEST_F(RFBIntegrationTest, PointerEvent) {
     U16 received_x = 0;
     U16 received_y = 0;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_pointer_event = [&](ServerSession* session, U8 button_mask, U16 x, U16 y) {
+    server_callbacks.onPointerEvent = [&](ServerSession* session, U8 button_mask, U16 x, U16 y) {
         pointer_received = true;
         received_button_mask = button_mask;
         received_x = x;
         received_y = y;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -453,11 +468,11 @@ TEST_F(RFBIntegrationTest, PointerEvent) {
     const U8 test_button_mask = 0x01;
     const U16 test_x = 100;
     const U16 test_y = 200;
-    client_->send_pointer_event(test_button_mask, test_x, test_y);
+    client_->sendPointerEvent(test_button_mask, test_x, test_y);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !pointer_received; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -474,37 +489,36 @@ TEST_F(RFBIntegrationTest, ClientCutText) {
     bool text_received = false;
     std::string received_text;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_cut_text = [&](ServerSession* session, const std::string& text) {
+    server_callbacks.onClientCutText = [&](ServerSession* session, const std::string& text) {
         text_received = true;
         received_text = text;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Send cut text
     const std::string test_text = "Hello, VNC!";
-    client_->send_cut_text(test_text);
+    client_->sendCutText(test_text);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !text_received; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -518,30 +532,29 @@ TEST_F(RFBIntegrationTest, ServerCutText) {
     
     ServerSession* active_session = nullptr;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         active_session = session;
         client_connected_ = true;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     bool text_received = false;
     std::string received_text;
     ClientCallbacks client_callbacks;
-    client_callbacks.on_server_cut_text = [&](const std::string& text) {
+    client_callbacks.onServerCutText = [&](const std::string& text) {
         text_received = true;
         received_text = text;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -549,11 +562,11 @@ TEST_F(RFBIntegrationTest, ServerCutText) {
     
     // Send cut text from server
     const std::string test_text = "Server clipboard";
-    active_session->send_cut_text(test_text);
+    active_session->sendCutText(test_text);
     
     // Wait for message processing
     for (int i = 0; i < 50 && !text_received; ++i) {
-        client_->process_message();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -567,39 +580,38 @@ TEST_F(RFBIntegrationTest, BellMessage) {
     
     ServerSession* active_session = nullptr;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         active_session = session;
         client_connected_ = true;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     bool bell_received = false;
     ClientCallbacks client_callbacks;
-    client_callbacks.on_bell = [&]() {
+    client_callbacks.onBell = [&]() {
         bell_received = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     ASSERT_NE(active_session, nullptr);
     
     // Send bell
-    active_session->send_bell();
+    active_session->sendBell();
     
     // Wait for message processing
     for (int i = 0; i < 50 && !bell_received; ++i) {
-        client_->process_message();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -612,10 +624,10 @@ TEST_F(RFBIntegrationTest, MultipleClients) {
     
     std::atomic<int> client_count{0};
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         client_count++;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
@@ -628,21 +640,20 @@ TEST_F(RFBIntegrationTest, MultipleClients) {
         clients.push_back(std::make_unique<Client>());
         
         ClientCallbacks callbacks;
-        callbacks.on_connected = [&connected_flags, i](const ServerInit& init) {
+        callbacks.onConnected = [&connected_flags, i](const ServerInit& init) {
             connected_flags[i] = true;
         };
-        clients[i]->set_callbacks(callbacks);
+        clients[i]->setCallbacks(callbacks);
         
         clients[i]->connect("localhost", display_, "");
     }
     
     // Wait for all clients to connect
     for (int i = 0; i < 100; ++i) {
-        server_->accept_client();
-        server_->process_messages();
+        pump_server();
         
         for (auto& client : clients) {
-            client->process_message();
+            client->processMessage();
         }
         
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -669,26 +680,25 @@ TEST_F(RFBIntegrationTest, ClientDisconnection) {
     
     bool client_disconnected = false;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         client_connected_ = true;
     };
-    server_callbacks.on_client_disconnected = [&](ServerSession* session) {
+    server_callbacks.onClientDisconnected = [&](ServerSession* session) {
         client_disconnected = true;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -699,11 +709,11 @@ TEST_F(RFBIntegrationTest, ClientDisconnection) {
     
     // Wait for disconnection to be detected
     for (int i = 0; i < 50 && !client_disconnected; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
-    EXPECT_FALSE(client_->is_connected());
+    EXPECT_FALSE(client_->isConnected());
     EXPECT_TRUE(client_disconnected);
 }
 
@@ -712,7 +722,7 @@ TEST_F(RFBIntegrationTest, ServerBroadcast) {
     setup_server();
     
     ServerCallbacks server_callbacks;
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
@@ -725,33 +735,32 @@ TEST_F(RFBIntegrationTest, ServerBroadcast) {
         clients.push_back(std::make_unique<Client>());
         
         ClientCallbacks callbacks;
-        callbacks.on_bell = [&bell_received, i]() {
+        callbacks.onBell = [&bell_received, i]() {
             bell_received[i] = true;
         };
-        clients[i]->set_callbacks(callbacks);
+        clients[i]->setCallbacks(callbacks);
         
         clients[i]->connect("localhost", display_, "");
     }
     
     // Wait for all clients to connect
     for (int i = 0; i < 100; ++i) {
-        server_->accept_client();
-        server_->process_messages();
+        pump_server();
         
         for (auto& client : clients) {
-            client->process_message();
+            client->processMessage();
         }
         
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Broadcast bell to all clients
-    server_->broadcast_bell();
+    server_->broadcastBell();
     
     // Wait for all clients to receive bell
     for (int i = 0; i < 100; ++i) {
         for (auto& client : clients) {
-            client->process_message();
+            client->processMessage();
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -773,15 +782,15 @@ TEST_F(RFBIntegrationTest, ErrorHandlingInvalidConnection) {
     
     bool error_occurred = false;
     ClientCallbacks callbacks;
-    callbacks.on_error = [&](const std::string& error) {
+    callbacks.onError = [&](const std::string& error) {
         error_occurred = true;
     };
-    test_client.set_callbacks(callbacks);
+    test_client.setCallbacks(callbacks);
     
     // Try to connect to a port that's not listening
     EXPECT_THROW(test_client.connect("localhost", 9999, ""), std::exception);
     
-    EXPECT_FALSE(test_client.is_connected());
+    EXPECT_FALSE(test_client.isConnected());
 }
 
 // Test 16: Incremental vs non-incremental framebuffer updates
@@ -791,7 +800,7 @@ TEST_F(RFBIntegrationTest, IncrementalVsNonIncrementalUpdates) {
     int incremental_count = 0;
     int non_incremental_count = 0;
     ServerCallbacks server_callbacks;
-    server_callbacks.on_framebuffer_update_request = [&](ServerSession* session, 
+    server_callbacks.onFramebufferUpdateRequest = [&](ServerSession* session, 
                                                            U16 x, U16 y, 
                                                            U16 width, U16 height, 
                                                            bool incremental) {
@@ -801,32 +810,31 @@ TEST_F(RFBIntegrationTest, IncrementalVsNonIncrementalUpdates) {
             non_incremental_count++;
         }
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         client_connected_ = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !client_connected_; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Send non-incremental update request
-    client_->request_framebuffer_update(0, 0, 800, 600, false);
+    client_->requestFramebufferUpdate(0, 0, 800, 600, false);
     
     // Wait for processing
     for (int i = 0; i < 50; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -834,11 +842,11 @@ TEST_F(RFBIntegrationTest, IncrementalVsNonIncrementalUpdates) {
     EXPECT_EQ(incremental_count, 0);
     
     // Send incremental update request
-    client_->request_framebuffer_update(0, 0, 800, 600, true);
+    client_->requestFramebufferUpdate(0, 0, 800, 600, true);
     
     // Wait for processing
     for (int i = 0; i < 50; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -853,7 +861,7 @@ TEST_F(RFBIntegrationTest, DifferentFramebufferSizes) {
     setup_server("", custom_width, custom_height);
     
     ServerCallbacks server_callbacks;
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
@@ -861,20 +869,19 @@ TEST_F(RFBIntegrationTest, DifferentFramebufferSizes) {
     U16 received_width = 0;
     U16 received_height = 0;
     ClientCallbacks client_callbacks;
-    client_callbacks.on_connected = [&](const ServerInit& init) {
+    client_callbacks.onConnected = [&](const ServerInit& init) {
         connected = true;
-        received_width = init.framebuffer_width;
-        received_height = init.framebuffer_height;
+        received_width = init.framebufferWidth;
+        received_height = init.framebufferHeight;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50 && !connected; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -890,13 +897,13 @@ TEST_F(RFBIntegrationTest, RapidConnectDisconnect) {
     std::atomic<int> connect_count{0};
     std::atomic<int> disconnect_count{0};
     ServerCallbacks server_callbacks;
-    server_callbacks.on_client_connected = [&](ServerSession* session) {
+    server_callbacks.onClientConnected = [&](ServerSession* session) {
         connect_count++;
     };
-    server_callbacks.on_client_disconnected = [&](ServerSession* session) {
+    server_callbacks.onClientDisconnected = [&](ServerSession* session) {
         disconnect_count++;
     };
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
@@ -905,15 +912,14 @@ TEST_F(RFBIntegrationTest, RapidConnectDisconnect) {
     for (int i = 0; i < num_cycles; ++i) {
         Client temp_client;
         ClientCallbacks callbacks;
-        temp_client.set_callbacks(callbacks);
+        temp_client.setCallbacks(callbacks);
         
         temp_client.connect("localhost", display_, "");
         
         // Give time for connection
         for (int j = 0; j < 20; ++j) {
-            server_->accept_client();
-            server_->process_messages();
-            temp_client.process_message();
+            pump_server();
+            temp_client.processMessage();
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         
@@ -921,7 +927,7 @@ TEST_F(RFBIntegrationTest, RapidConnectDisconnect) {
         
         // Give time for disconnection
         for (int j = 0; j < 20; ++j) {
-            server_->process_messages();
+            pump_server();
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
@@ -935,35 +941,34 @@ TEST_F(RFBIntegrationTest, ServerShutdownWithClients) {
     setup_server();
     
     ServerCallbacks server_callbacks;
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     // Connect client
     ClientCallbacks client_callbacks;
     bool disconnected = false;
-    client_callbacks.on_disconnected = [&]() {
+    client_callbacks.onDisconnected = [&]() {
         disconnected = true;
     };
-    client_->set_callbacks(client_callbacks);
+    client_->setCallbacks(client_callbacks);
     
     connect_client();
     
     // Wait for connection
     for (int i = 0; i < 50; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client_->process_message();
+        pump_server();
+        client_->processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
     // Stop server
-    server_->stop();
+    stop_server();
     
     // Wait for client to detect disconnection
     for (int i = 0; i < 50; ++i) {
         try {
-            client_->process_message();
+            client_->processMessage();
         } catch (...) {
             // Exception expected when server closes
             disconnected = true;
@@ -983,21 +988,20 @@ TEST_F(RFBIntegrationTest, SessionManagement) {
     setup_server();
     
     ServerCallbacks server_callbacks;
-    server_->set_callbacks(server_callbacks);
+    server_->setCallbacks(server_callbacks);
     
     start_server_thread();
     
     // Connect first client
     Client client1;
     ClientCallbacks callbacks1;
-    client1.set_callbacks(callbacks1);
+    client1.setCallbacks(callbacks1);
     client1.connect("localhost", display_, "");
     
     // Wait for connection
     for (int i = 0; i < 50; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client1.process_message();
+        pump_server();
+        client1.processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -1006,14 +1010,13 @@ TEST_F(RFBIntegrationTest, SessionManagement) {
     // Connect second client
     Client client2;
     ClientCallbacks callbacks2;
-    client2.set_callbacks(callbacks2);
+    client2.setCallbacks(callbacks2);
     client2.connect("localhost", display_, "");
     
     // Wait for connection
     for (int i = 0; i < 50; ++i) {
-        server_->accept_client();
-        server_->process_messages();
-        client2.process_message();
+        pump_server();
+        client2.processMessage();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -1024,7 +1027,7 @@ TEST_F(RFBIntegrationTest, SessionManagement) {
     
     // Wait for cleanup
     for (int i = 0; i < 50; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     
@@ -1035,7 +1038,7 @@ TEST_F(RFBIntegrationTest, SessionManagement) {
     
     // Wait for cleanup
     for (int i = 0; i < 50; ++i) {
-        server_->process_messages();
+        pump_server();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     

@@ -1,29 +1,24 @@
 stages:
   - build
-  
+
 build:windows:
   stage: build
   tags:
     - win64
   cache:
-    key: bazel-cache-windows
+    key: cmake-deps-windows
     paths:
-      - "c:/temp/bazel-cache"
-  before_script:
-  - |
-    $netrcContent = @"
-    machine gitlab.centlake.local
-    login gitlab-ci-token
-    password $env:CI_JOB_TOKEN
-    "@
-    $netrcPath = Join-Path $env:USERPROFILE "_netrc"
-    Set-Content -Path $netrcPath -Value $netrcContent -NoNewline
+      - build/_deps
   script:
-    - $env:USER="build"
-    - bazel build --config windows_dbg //:cpp-vnc
+    # Strawberry Perl's MinGW toolchain provides gcc, cmake, ninja, OpenSSL and zlib.
+    - cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build
+    - ctest --test-dir build --output-on-failure --timeout 120
   artifacts:
     paths:
-      - bazel-bin/cpp-vnc.exe
+      - build/vnc-client.exe
+      - build/vnc-server.exe
+      - build/vnc-smoketest.exe
     expire_in: 1 week
 
 build:linux:
@@ -31,24 +26,18 @@ build:linux:
   tags:
     - linux
   cache:
-    key: bazel-cache-linux
+    key: cmake-deps-linux
     paths:
-      # Cache path for Linux hosts
-      - /tmp/bazel-cache
-      # Cache path for when this runs on Windows hosts (fallback)
-      - c:/tmp/bazel-cache
+      - build/_deps
   before_script:
-  - |
-    cat > ~/.netrc <<EOF
-    machine gitlab.centlake.local
-    login gitlab-ci-token
-    password ${CI_JOB_TOKEN}
-    EOF
-  - chmod 600 ~/.netrc
+    - apt-get update -qq && apt-get install -y -qq cmake ninja-build g++ libssl-dev zlib1g-dev git
   script:
-    - bazel build //:cpp-vnc
+    - cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build
+    - ctest --test-dir build --output-on-failure --timeout 120
   artifacts:
     paths:
-      - bazel-bin/cpp-vnc
+      - build/vnc-client
+      - build/vnc-server
+      - build/vnc-smoketest
     expire_in: 1 week
-

@@ -1,4 +1,5 @@
 #include "rfb_messages.hpp"
+#include "rfb_pixel_format.hpp"
 #include "rfb_buffer.hpp"
 #include <gtest/gtest.h>
 
@@ -12,7 +13,7 @@ TEST(SetPixelFormatMsgTest, Constants) {
 
 TEST(SetPixelFormatMsgTest, Serialization) {
     SetPixelFormatMsg msg;
-    msg.pixelFormat = pixel_format_rgb888();
+    msg.pixelFormat = pixelFormatRgb888();
     
     std::vector<U8> data = serialize(msg);
     
@@ -23,8 +24,8 @@ TEST(SetPixelFormatMsgTest, Serialization) {
     // Check pixel format fields are present
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u8(), 32); // bitsPerPixel
-    EXPECT_EQ(buf.read_u8(), 24); // depth
+    EXPECT_EQ(buf.readU8(), 32); // bitsPerPixel
+    EXPECT_EQ(buf.readU8(), 24); // depth
 }
 
 // Test SetEncodings message
@@ -52,7 +53,7 @@ TEST(SetEncodingsMsgTest, SerializationEmpty) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 0); // Count should be 0
+    EXPECT_EQ(buf.readU16(), 0); // Count should be 0
 }
 
 TEST(SetEncodingsMsgTest, SerializationWithEncodings) {
@@ -67,15 +68,15 @@ TEST(SetEncodingsMsgTest, SerializationWithEncodings) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 6); // Count
+    EXPECT_EQ(buf.readU16(), 6); // Count
     
     // Verify encodings
-    EXPECT_EQ(buf.read_s32(), 0);
-    EXPECT_EQ(buf.read_s32(), 1);
-    EXPECT_EQ(buf.read_s32(), 2);
-    EXPECT_EQ(buf.read_s32(), 5);
-    EXPECT_EQ(buf.read_s32(), 16);
-    EXPECT_EQ(buf.read_s32(), -239);
+    EXPECT_EQ(buf.readS32(), 0);
+    EXPECT_EQ(buf.readS32(), 1);
+    EXPECT_EQ(buf.readS32(), 2);
+    EXPECT_EQ(buf.readS32(), 5);
+    EXPECT_EQ(buf.readS32(), 16);
+    EXPECT_EQ(buf.readS32(), -239);
 }
 
 // Test FramebufferUpdateRequest message
@@ -99,11 +100,11 @@ TEST(FramebufferUpdateRequestMsgTest, Serialization) {
     
     Buffer buf(data);
     buf.skip(1); // Skip type
-    EXPECT_EQ(buf.read_u8(), 1);   // incremental
-    EXPECT_EQ(buf.read_u16(), 100); // xPosition
-    EXPECT_EQ(buf.read_u16(), 200); // yPosition
-    EXPECT_EQ(buf.read_u16(), 640); // width
-    EXPECT_EQ(buf.read_u16(), 480); // height
+    EXPECT_EQ(buf.readU8(), 1);   // incremental
+    EXPECT_EQ(buf.readU16(), 100); // xPosition
+    EXPECT_EQ(buf.readU16(), 200); // yPosition
+    EXPECT_EQ(buf.readU16(), 640); // width
+    EXPECT_EQ(buf.readU16(), 480); // height
 }
 
 TEST(FramebufferUpdateRequestMsgTest, IncrementalFlag) {
@@ -147,7 +148,7 @@ TEST(KeyEventMsgTest, SerializationKeyDown) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type, downFlag, and 2 bytes padding
-    EXPECT_EQ(buf.read_u32(), 0x61); // key
+    EXPECT_EQ(buf.readU32(), 0x61); // key
 }
 
 TEST(KeyEventMsgTest, SerializationKeyUp) {
@@ -163,7 +164,7 @@ TEST(KeyEventMsgTest, SerializationKeyUp) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type, downFlag, and padding
-    EXPECT_EQ(buf.read_u32(), 0xFF0D); // key
+    EXPECT_EQ(buf.readU32(), 0xFF0D); // key
 }
 
 // Test PointerEvent message
@@ -186,8 +187,8 @@ TEST(PointerEventMsgTest, SerializationNoButtons) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and buttonMask
-    EXPECT_EQ(buf.read_u16(), 320); // xPosition
-    EXPECT_EQ(buf.read_u16(), 240); // yPosition
+    EXPECT_EQ(buf.readU16(), 320); // xPosition
+    EXPECT_EQ(buf.readU16(), 240); // yPosition
 }
 
 TEST(PointerEventMsgTest, SerializationWithButtons) {
@@ -255,7 +256,7 @@ TEST(ClientCutTextMsgTest, SerializationEmpty) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 0); // Length should be 0
+    EXPECT_EQ(buf.readU32(), 0); // Length should be 0
 }
 
 TEST(ClientCutTextMsgTest, SerializationWithText) {
@@ -270,10 +271,10 @@ TEST(ClientCutTextMsgTest, SerializationWithText) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 11); // Length
+    EXPECT_EQ(buf.readU32(), 11); // Length
     
     // Verify text content
-    std::vector<U8> text_bytes = buf.read_bytes(11);
+    std::vector<U8> text_bytes = buf.readBytes(11);
     std::string text(text_bytes.begin(), text_bytes.end());
     EXPECT_EQ(text, "Hello, VNC!");
 }
@@ -289,7 +290,7 @@ TEST(ClientCutTextMsgTest, SerializationLongText) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 1000); // Length
+    EXPECT_EQ(buf.readU32(), 1000); // Length
 }
 
 TEST(ClientCutTextMsgTest, SerializationUTF8) {
@@ -302,13 +303,13 @@ TEST(ClientCutTextMsgTest, SerializationUTF8) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    U32 length = buf.read_u32();
+    U32 length = buf.readU32();
     
     // Length should match the byte length of UTF-8 string
     EXPECT_EQ(length, msg.text.length());
     
     // Verify text content
-    std::vector<U8> text_bytes = buf.read_bytes(length);
+    std::vector<U8> text_bytes = buf.readBytes(length);
     std::string text(text_bytes.begin(), text_bytes.end());
     EXPECT_EQ(text, msg.text);
 }
@@ -316,23 +317,23 @@ TEST(ClientCutTextMsgTest, SerializationUTF8) {
 // Integration tests - serialize and verify complete messages
 TEST(MessagesIntegrationTest, SetPixelFormatComplete) {
     SetPixelFormatMsg msg;
-    msg.pixel_format = pixel_format_rgb565();
+    msg.pixelFormat = pixelFormatRgb565();
     
     std::vector<U8> data = serialize(msg);
     
     Buffer buf(data);
-    EXPECT_EQ(buf.read_u8(), 0); // Type
+    EXPECT_EQ(buf.readU8(), 0); // Type
     buf.skip(3); // Padding
     
     // Verify pixel format
-    EXPECT_EQ(buf.read_u8(), 16); // bits_per_pixel
-    EXPECT_EQ(buf.read_u8(), 16); // depth
-    U8 big_endian = buf.read_u8();
-    U8 true_color = buf.read_u8();
+    EXPECT_EQ(buf.readU8(), 16); // bits_per_pixel
+    EXPECT_EQ(buf.readU8(), 16); // depth
+    U8 big_endian = buf.readU8();
+    U8 true_color = buf.readU8();
     EXPECT_EQ(true_color, 1);
-    EXPECT_EQ(buf.read_u16(), 31); // red_max
-    EXPECT_EQ(buf.read_u16(), 63); // green_max
-    EXPECT_EQ(buf.read_u16(), 31); // blue_max
+    EXPECT_EQ(buf.readU16(), 31); // red_max
+    EXPECT_EQ(buf.readU16(), 63); // green_max
+    EXPECT_EQ(buf.readU16(), 31); // blue_max
 }
 
 TEST(MessagesIntegrationTest, MultipleMessagesSequence) {
@@ -341,15 +342,15 @@ TEST(MessagesIntegrationTest, MultipleMessagesSequence) {
     
     // SetPixelFormat
     SetPixelFormatMsg msg1;
-    msg1.pixel_format = pixel_format_rgb888();
+    msg1.pixelFormat = pixelFormatRgb888();
     std::vector<U8> data1 = serialize(msg1);
     all_data.insert(all_data.end(), data1.begin(), data1.end());
     
     // FramebufferUpdateRequest
     FramebufferUpdateRequestMsg msg2;
     msg2.incremental = 0;
-    msg2.x_position = 0;
-    msg2.y_position = 0;
+    msg2.xPosition = 0;
+    msg2.yPosition = 0;
     msg2.width = 1024;
     msg2.height = 768;
     std::vector<U8> data2 = serialize(msg2);
@@ -357,7 +358,7 @@ TEST(MessagesIntegrationTest, MultipleMessagesSequence) {
     
     // KeyEvent
     KeyEventMsg msg3;
-    msg3.down_flag = 1;
+    msg3.downFlag = 1;
     msg3.key = 65; // 'A'
     std::vector<U8> data3 = serialize(msg3);
     all_data.insert(all_data.end(), data3.begin(), data3.end());

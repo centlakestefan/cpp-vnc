@@ -1,46 +1,36 @@
 #include "rfb_client.hpp"
+#include "rfb_encoding_manager.hpp"
+#include "rfb_pixel_format.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <cstring>
 #include <zlib.h>
 
 namespace rfb {
 
-// Rectangle from rfb_server_messages.hpp (used in framebuffer updates)
-// vs Rectangle from rfb_framebuffer.hpp (used by encoding manager)
-// Both are in rfb:: namespace, so we get the one from rfb_server_messages.hpp via rfb_client.hpp
-
-// Forward declare and get encoding manager instance via its static method
-class EncodingManager {
-public:
-    static EncodingManager& instance();
-    bool isSupported(EncodingType type) const;
-    bool isPseudoEncoding(EncodingType type) const;
-    std::vector<U32> decode(const std::vector<U8>& data, U16 width, U16 height,
-                           const PixelFormat& format, EncodingType type);
-};
-
 
 namespace {
     // Helper functions for byte order conversion (from big-endian/network byte order)
-    inline U16 from_network_u16(U16 value) {
+    inline U16 fromNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
     
-    inline U32 from_network_u32(U32 value) {
+    inline U32 fromNetworkU32(U32 value) {
         return ((value & 0xFF000000) >> 24) |
                ((value & 0x00FF0000) >> 8)  |
                ((value & 0x0000FF00) << 8)  |
                ((value & 0x000000FF) << 24);
     }
     
-    inline S32 from_network_s32(S32 value) {
+    inline S32 fromNetworkS32(S32 value) {
         U32 uval = static_cast<U32>(value);
-        return static_cast<S32>(from_network_u32(uval));
+        return static_cast<S32>(fromNetworkU32(uval));
     }
 }
 
 Client::Client(TransportType tt)
     : m_connection(createTransport(tt)),
+      m_updateCount(0),
       m_connected(false),
       m_zrleStream(nullptr),
       m_zrleStreamInitialized(false) {
@@ -58,6 +48,8 @@ Client::Client(Client&& other) noexcept
     : m_connection(std::move(other.m_connection)),
       m_callbacks(std::move(other.m_callbacks)),
       m_serverInit(std::move(other.m_serverInit)),
+      m_framebuffer(std::move(other.m_framebuffer)),
+      m_updateCount(other.m_updateCount),
       m_connected(other.m_connected),
       m_zrleStream(std::move(other.m_zrleStream)),
       m_zrleStreamInitialized(other.m_zrleStreamInitialized) {
@@ -76,6 +68,8 @@ Client& Client::operator=(Client&& other) noexcept {
         m_connection = std::move(other.m_connection);
         m_callbacks = std::move(other.m_callbacks);
         m_serverInit = std::move(other.m_serverInit);
+        m_framebuffer = std::move(other.m_framebuffer);
+        m_updateCount = other.m_updateCount;
         m_connected = other.m_connected;
         m_zrleStream = std::move(other.m_zrleStream);
         m_zrleStreamInitialized = other.m_zrleStreamInitialized;
@@ -240,7 +234,7 @@ void Client::securityHandshake(const std::string& password) {
         std::vector<U8> length_buffer = readBytes(4);
         U32 length;
         std::memcpy(&length, length_buffer.data(), sizeof(U32));
-        length = from_network_u32(length);
+        length = fromNetworkU32(length);
         
         std::vector<U8> reason_buffer = readBytes(length);
         std::string reason(reinterpret_cast<const char*>(reason_buffer.data()), length);
@@ -305,7 +299,7 @@ void Client::securityHandshake(const std::string& password) {
     std::vector<U8> result_buffer = readBytes(4);
     U32 result;
     std::memcpy(&result, result_buffer.data(), sizeof(U32));
-    result = from_network_u32(result);
+    result = fromNetworkU32(result);
     
     if (result != 0) {
         // Authentication failed
@@ -313,7 +307,7 @@ void Client::securityHandshake(const std::string& password) {
         std::vector<U8> length_buffer = readBytes(4);
         U32 length;
         std::memcpy(&length, length_buffer.data(), sizeof(U32));
-        length = from_network_u32(length);
+        length = fromNetworkU32(length);
         
         std::vector<U8> reason_buffer = readBytes(length);
         std::string reason(reinterpret_cast<const char*>(reason_buffer.data()), length);
@@ -335,7 +329,7 @@ void Client::initializationHandshake() {
     // Parse name length
     U32 name_length;
     std::memcpy(&name_length, &server_init_buffer[20], sizeof(U32));
-    name_length = from_network_u32(name_length);
+    name_length = fromNetworkU32(name_length);
     
     // Read name string
     if (name_length > 0) {
@@ -345,6 +339,21 @@ void Client::initializationHandshake() {
     
     // Parse ServerInit
     m_serverInit = parseServerInit(server_init_buffer);
+
+    // Opaque zero (black in every true-colour layout), so a screenshot taken
+    // before the first update is well-formed rather than stale.
+    m_framebuffer.initialize(m_serverInit.framebufferWidth, m_serverInit.framebufferHeight,
+                             m_serverInit.pixelFormat);
+    m_framebuffer.clear(0);
+    m_updateCount = 0;
+}
+
+void Client::setTLSVerify(bool verify) {
+    m_connection->setTLSVerify(verify);
+}
+
+void Client::setTLSCAFile(const std::string& pem_path) {
+    m_connection->setTLSCAFile(pem_path);
 }
 
 void Client::setPixelFormat(const PixelFormat& format) {
@@ -352,6 +361,24 @@ void Client::setPixelFormat(const PixelFormat& format) {
     msg.pixelFormat = format;
     std::vector<U8> data = serialize(msg);
     m_connection->send(data.data(), data.size());
+
+    // The server applies the new format to every update it sends after
+    // receiving this message, and every decode path reads bytes-per-pixel
+    // from m_serverInit.pixelFormat, so the two must change together.
+    // Updates already in flight were encoded in the old format; RFB offers
+    // no way to tell them apart, which is why the spec tells clients to
+    // send SetPixelFormat before the first FramebufferUpdateRequest.
+    const PixelFormat previous = m_serverInit.pixelFormat;
+    m_serverInit.pixelFormat = format;
+
+    // Keep the composite in one format: convert what is already there.
+    Framebuffer converted(m_framebuffer.width(), m_framebuffer.height(), format);
+    std::vector<U32>& dst = converted.pixels();
+    const std::vector<U32>& src = m_framebuffer.pixels();
+    for (size_t i = 0; i < src.size() && i < dst.size(); ++i) {
+        dst[i] = convertPixel(src[i], previous, format);
+    }
+    m_framebuffer = std::move(converted);
 }
 
 void Client::setEncodings(const std::vector<S32>& encodings) {
@@ -418,12 +445,19 @@ bool Client::processMessage() {
         return false;
     }
     
-    // Check if data is available (non-blocking)
-    if (!m_connection->hasDataAvailable(0)) {
-        return false;
-    }
-    
     try {
+        // Check if data is available (non-blocking).
+        //
+        // Inside the try, not before it: polling a socket whose TCB the OS has
+        // torn down throws, and outside the try that exception escapes past
+        // onError and disconnect() both. The caller is then left to work out
+        // what happened from whatever fails next, which is the symptom rather
+        // than the fault. A poll failure is a connection fault like any other
+        // and is reported like one.
+        if (!m_connection->hasDataAvailable(0)) {
+            return false;
+        }
+
         // Read message type
         U8 msg_type = m_connection->receiveU8();
         
@@ -476,7 +510,7 @@ void Client::parseFramebufferUpdate() {
     std::vector<U8> header = readBytes(3);
     U16 num_rectangles;
     std::memcpy(&num_rectangles, &header[1], sizeof(U16));
-    num_rectangles = from_network_u16(num_rectangles);
+    num_rectangles = fromNetworkU16(num_rectangles);
     
     FramebufferUpdateMsg msg;
     
@@ -496,11 +530,11 @@ void Client::parseFramebufferUpdate() {
         std::memcpy(&height, &rect_header[6], sizeof(U16));
         std::memcpy(&encoding, &rect_header[8], sizeof(S32));
         
-        rect.xPosition = from_network_u16(x_pos);
-        rect.yPosition = from_network_u16(y_pos);
-        rect.width = from_network_u16(width);
-        rect.height = from_network_u16(height);
-        rect.encodingType = from_network_s32(encoding);
+        rect.xPosition = fromNetworkU16(x_pos);
+        rect.yPosition = fromNetworkU16(y_pos);
+        rect.width = fromNetworkU16(width);
+        rect.height = fromNetworkU16(height);
+        rect.encodingType = fromNetworkS32(encoding);
         
         // Read pixel data based on encoding type
         switch (static_cast<EncodingType>(rect.encodingType)) {
@@ -759,13 +793,77 @@ void Client::parseFramebufferUpdate() {
             }
         }
 
+        applyRectangle(rect);
         msg.rectangles.push_back(rect);
     }
-    
+    ++m_updateCount;
+
     // Callback
     if (m_callbacks.onFramebufferUpdate) {
         m_callbacks.onFramebufferUpdate(msg);
     }
+}
+
+void Client::applyRectangle(const Rectangle& rect) {
+    const U16 fb_w = m_framebuffer.width();
+    const U16 fb_h = m_framebuffer.height();
+
+    if (rect.encodingType == static_cast<S32>(EncodingType::DesktopSizePseudo)) {
+        // The new size is carried in the rectangle's width/height. Contents
+        // are undefined after a resize; the server sends a full update next.
+        m_framebuffer.resize(rect.width, rect.height);
+        m_serverInit.framebufferWidth = rect.width;
+        m_serverInit.framebufferHeight = rect.height;
+        if (m_callbacks.onDesktopResize) {
+            m_callbacks.onDesktopResize(rect.width, rect.height);
+        }
+        return;
+    }
+
+    if (rect.encodingType < 0) {
+        return;  // other pseudo-encodings carry no screen content
+    }
+
+    // Clip to the framebuffer. A conforming server never sends a rectangle
+    // outside it, but a corrupt one must not be allowed to index outside.
+    if (rect.xPosition >= fb_w || rect.yPosition >= fb_h) {
+        return;
+    }
+    U16 w = static_cast<U16>(std::min<int>(rect.width, fb_w - rect.xPosition));
+    U16 h = static_cast<U16>(std::min<int>(rect.height, fb_h - rect.yPosition));
+
+    if (rect.encodingType == static_cast<S32>(EncodingType::CopyRect)) {
+        if (rect.pixelData.size() < 4) {
+            return;
+        }
+        const U16 src_x = static_cast<U16>((rect.pixelData[0] << 8) | rect.pixelData[1]);
+        const U16 src_y = static_cast<U16>((rect.pixelData[2] << 8) | rect.pixelData[3]);
+        if (src_x >= fb_w || src_y >= fb_h) {
+            return;
+        }
+        w = static_cast<U16>(std::min<int>(w, fb_w - src_x));
+        h = static_cast<U16>(std::min<int>(h, fb_h - src_y));
+        if (w == 0 || h == 0) {
+            return;
+        }
+        m_framebuffer.copyRectangle(src_x, src_y, rect.xPosition, rect.yPosition, w, h);
+        return;
+    }
+
+    if (rect.decodedPixels.size() < static_cast<size_t>(rect.width) * rect.height) {
+        return;  // unsupported encoding or decoder failure; already reported
+    }
+    if (w == 0 || h == 0) {
+        return;
+    }
+
+    std::vector<U32>& fb = m_framebuffer.pixels();
+    for (U16 y = 0; y < h; ++y) {
+        const size_t dst = (static_cast<size_t>(rect.yPosition) + y) * fb_w + rect.xPosition;
+        const size_t src = static_cast<size_t>(y) * rect.width;
+        std::memcpy(&fb[dst], &rect.decodedPixels[src], static_cast<size_t>(w) * sizeof(U32));
+    }
+    m_framebuffer.markDirty(rect.xPosition, rect.yPosition, w, h);
 }
 
 void Client::parseSetColorMapEntries() {
@@ -776,8 +874,8 @@ void Client::parseSetColorMapEntries() {
     std::memcpy(&first_color, &header[1], sizeof(U16));
     std::memcpy(&num_colors, &header[3], sizeof(U16));
     
-    first_color = from_network_u16(first_color);
-    num_colors = from_network_u16(num_colors);
+    first_color = fromNetworkU16(first_color);
+    num_colors = fromNetworkU16(num_colors);
     
     SetColorMapEntriesMsg msg;
     msg.firstColor = first_color;
@@ -793,9 +891,9 @@ void Client::parseSetColorMapEntries() {
         std::memcpy(&green, &color_data[2], sizeof(U16));
         std::memcpy(&blue, &color_data[4], sizeof(U16));
         
-        color.red = from_network_u16(red);
-        color.green = from_network_u16(green);
-        color.blue = from_network_u16(blue);
+        color.red = fromNetworkU16(red);
+        color.green = fromNetworkU16(green);
+        color.blue = fromNetworkU16(blue);
         
         msg.colors.push_back(color);
     }
@@ -819,7 +917,7 @@ void Client::parseServerCutText() {
     
     U32 length;
     std::memcpy(&length, &header[3], sizeof(U32));
-    length = from_network_u32(length);
+    length = fromNetworkU32(length);
     
     // Read text
     std::vector<U8> text_data = readBytes(length);

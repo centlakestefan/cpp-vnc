@@ -5,18 +5,18 @@
 
 namespace rfb {
 
-// Rectangle implementation
+// Region implementation
 
-bool Rectangle::intersects(const Rectangle& other) const {
+bool Region::intersects(const Region& other) const {
     return !(x >= other.x + other.width || 
              x + width <= other.x ||
              y >= other.y + other.height || 
              y + height <= other.y);
 }
 
-Rectangle Rectangle::intersection(const Rectangle& other) const {
+Region Region::intersection(const Region& other) const {
     if (!intersects(other)) {
-        return Rectangle(0, 0, 0, 0);
+        return Region(0, 0, 0, 0);
     }
     
     U16 left = std::max(x, other.x);
@@ -24,10 +24,10 @@ Rectangle Rectangle::intersection(const Rectangle& other) const {
     U16 right = std::min(static_cast<U16>(x + width), static_cast<U16>(other.x + other.width));
     U16 bottom = std::min(static_cast<U16>(y + height), static_cast<U16>(other.y + other.height));
     
-    return Rectangle(left, top, right - left, bottom - top);
+    return Region(left, top, right - left, bottom - top);
 }
 
-bool Rectangle::contains(U16 px, U16 py) const {
+bool Region::contains(U16 px, U16 py) const {
     return px >= x && px < x + width && py >= y && py < y + height;
 }
 
@@ -58,7 +58,7 @@ void Framebuffer::checkBounds(U16 x, U16 y) const {
 
 void Framebuffer::checkRectangleBounds(U16 x, U16 y, U16 w, U16 h) const {
     if (x + w > m_width || y + h > m_height) {
-        throw std::out_of_range("Rectangle out of bounds");
+        throw std::out_of_range("Region out of bounds");
     }
 }
 
@@ -126,10 +126,10 @@ void Framebuffer::fillRectangle(U16 x, U16 y, U16 w, U16 h, U32 color) {
 }
 
 void Framebuffer::markDirty(U16 x, U16 y, U16 w, U16 h) {
-    markDirty(Rectangle(x, y, w, h));
+    markDirty(Region(x, y, w, h));
 }
 
-void Framebuffer::markDirty(const Rectangle& rect) {
+void Framebuffer::markDirty(const Region& rect) {
     // Validate rectangle
     if (rect.x + rect.width > m_width || rect.y + rect.height > m_height) {
         throw std::out_of_range("Dirty region out of bounds");
@@ -142,7 +142,7 @@ void Framebuffer::markDirty(const Rectangle& rect) {
 
 void Framebuffer::markAllDirty() {
     m_dirtyRegions.clear();
-    m_dirtyRegions.insert(Rectangle(0, 0, m_width, m_height));
+    m_dirtyRegions.insert(Region(0, 0, m_width, m_height));
 }
 
 void Framebuffer::clearDirtyRegions() {

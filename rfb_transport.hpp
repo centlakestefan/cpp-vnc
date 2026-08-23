@@ -46,6 +46,17 @@ public:
     virtual S32 receiveS32() = 0;
 
     virtual bool hasDataAvailable(int timeout_ms = 0) const = 0;
+
+    // TLS configuration. Only meaningful for transports that can carry TLS
+    // (WebSocket over wss://); the defaults are no-ops so callers can set
+    // policy without knowing the transport type.
+    //
+    // Certificates are verified by default. Turning verification off is an
+    // explicit opt-in for lab hosts with self-signed certificates.
+    virtual void setTLSVerify(bool /*verify*/) {}
+    // PEM bundle to trust in addition to the platform store, e.g. a private
+    // CA that signed an ESXi host's certificate.
+    virtual void setTLSCAFile(const std::string& /*pem_path*/) {}
 };
 
 // Factory function to create transport instances

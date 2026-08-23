@@ -10,36 +10,36 @@ namespace rfb {
 
 namespace {
     // Helper functions for byte order conversion
-    inline U16 from_network_u16(U16 value) {
+    inline U16 fromNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
     
-    inline U32 from_network_u32(U32 value) {
+    inline U32 fromNetworkU32(U32 value) {
         return ((value & 0xFF000000) >> 24) |
                ((value & 0x00FF0000) >> 8)  |
                ((value & 0x0000FF00) << 8)  |
                ((value & 0x000000FF) << 24);
     }
     
-    inline S32 from_network_s32(S32 value) {
+    inline S32 fromNetworkS32(S32 value) {
         U32 uval = static_cast<U32>(value);
-        return static_cast<S32>(from_network_u32(uval));
+        return static_cast<S32>(fromNetworkU32(uval));
     }
     
-    inline U16 to_network_u16(U16 value) {
+    inline U16 toNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
     
-    inline U32 to_network_u32(U32 value) {
+    inline U32 toNetworkU32(U32 value) {
         return ((value & 0xFF000000) >> 24) |
                ((value & 0x00FF0000) >> 8)  |
                ((value & 0x0000FF00) << 8)  |
                ((value & 0x000000FF) << 24);
     }
     
-    inline S32 to_network_s32(S32 value) {
+    inline S32 toNetworkS32(S32 value) {
         U32 uval = static_cast<U32>(value);
-        return static_cast<S32>(to_network_u32(uval));
+        return static_cast<S32>(toNetworkU32(uval));
     }
 }
 
@@ -359,7 +359,7 @@ void ServerSession::parseSetEncodings() {
     std::vector<U8> header = readBytes(3);
     U16 num_encodings;
     std::memcpy(&num_encodings, &header[1], sizeof(U16));
-    num_encodings = from_network_u16(num_encodings);
+    num_encodings = fromNetworkU16(num_encodings);
     
     // Read encodings
     std::vector<S32> encodings;
@@ -367,7 +367,7 @@ void ServerSession::parseSetEncodings() {
         std::vector<U8> enc_buffer = readBytes(4);
         S32 encoding;
         std::memcpy(&encoding, enc_buffer.data(), sizeof(S32));
-        encoding = from_network_s32(encoding);
+        encoding = fromNetworkS32(encoding);
         encodings.push_back(encoding);
     }
     
@@ -390,10 +390,10 @@ void ServerSession::parseFramebufferUpdateRequest() {
     std::memcpy(&width, &buffer[5], sizeof(U16));
     std::memcpy(&height, &buffer[7], sizeof(U16));
     
-    x = from_network_u16(x);
-    y = from_network_u16(y);
-    width = from_network_u16(width);
-    height = from_network_u16(height);
+    x = fromNetworkU16(x);
+    y = fromNetworkU16(y);
+    width = fromNetworkU16(width);
+    height = fromNetworkU16(height);
     
     if (m_callbacks.onFramebufferUpdateRequest) {
         m_callbacks.onFramebufferUpdateRequest(this, x, y, width, height, incremental != 0);
@@ -407,7 +407,7 @@ void ServerSession::parseKeyEvent() {
     U8 down_flag = buffer[0];
     U32 key;
     std::memcpy(&key, &buffer[3], sizeof(U32));
-    key = from_network_u32(key);
+    key = fromNetworkU32(key);
     
     if (m_callbacks.onKeyEvent) {
         m_callbacks.onKeyEvent(this, key, down_flag != 0);
@@ -424,8 +424,8 @@ void ServerSession::parsePointerEvent() {
     std::memcpy(&x, &buffer[1], sizeof(U16));
     std::memcpy(&y, &buffer[3], sizeof(U16));
     
-    x = from_network_u16(x);
-    y = from_network_u16(y);
+    x = fromNetworkU16(x);
+    y = fromNetworkU16(y);
     
     if (m_callbacks.onPointerEvent) {
         m_callbacks.onPointerEvent(this, button_mask, x, y);
@@ -438,7 +438,7 @@ void ServerSession::parseClientCutText() {
     
     U32 length;
     std::memcpy(&length, &header[3], sizeof(U32));
-    length = from_network_u32(length);
+    length = fromNetworkU32(length);
     
     // Read text
     std::vector<U8> text_data = readBytes(length);

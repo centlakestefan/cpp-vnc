@@ -44,8 +44,10 @@ The library supports multiple encoding types for efficient framebuffer transmiss
 - **Network Abstraction**: Clean separation of protocol logic and transport layer
 - **Transport Layer Options**: 
   - TCP: Direct TCP socket connections
-  - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade
-  - TLS/SSL: Secure connections for WebSocket transport (wss://)
+  - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade (`Sec-WebSocket-Protocol: binary`)
+  - TLS/SSL: Secure connections for WebSocket transport (wss://), certificates verified by default
+- **Composite Framebuffer**: the client applies every rectangle (incl. CopyRect, DesktopSize) so the whole screen is always available
+- **VMware Consoles**: acquire a WebMKS ticket from vCenter/ESXi and open the VM console as RFB over wss://
 - **Buffer Management**: Efficient buffer operations with automatic resizing
 - **Thread Safety**: Server supports multiple concurrent client connections
 
@@ -67,164 +69,180 @@ cpp-vnc/
 ├── rfb_encoding_*.hpp         # Encoding implementations (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE)
 ├── rfb_pseudo_encodings.[hpp|cpp] # Pseudo-encoding support
 ├── rfb_encoding_manager.[hpp|cpp] # Encoding selection and management
-├── rfb_client.[hpp|cpp]       # VNC client implementation
+├── rfb_client.[hpp|cpp]       # VNC client implementation (keeps a composite Framebuffer)
 ├── rfb_server.[hpp|cpp]       # VNC server implementation
-├── main.cpp                   # Client example application
-├── server_example.cpp         # Server example application
-├── *_test.cpp                 # Unit and integration tests
-├── BUILD.bazel                # Build configuration
-├── MODULE.bazel               # Bazel module dependencies
-└── rfc6143.txt               # RFC 6143 specification reference
+├── rfb_vmware_console.[hpp|cpp] # VMware WebMKS console ticket acquisition (optional)
+├── *_test.cpp                 # Unit and integration tests (gtest)
+├── examples/
+│   ├── vnc_client.cpp         # Client example application
+│   ├── vnc_server.cpp         # Server example application
+│   └── vnc_smoketest.cpp      # Connect (TCP/WebSocket/VMware), capture, write PNG
+├── tools/fake-rfb.ps1         # Stub RFB server that drops connections on purpose
+├── third_party/stb_image_write.h
+├── CMakeLists.txt             # Build configuration
+└── rfc6143.txt                # RFC 6143 specification reference
 ```
 
 ## Requirements
 
 ### Build Tools
-- **Bazel**: Modern build system (tested with Bazel 7+)
-- **C++17 Compiler**: 
-  - GCC 7+ (Linux)
-  - MSVC 2017+ (Windows)
-  - Clang 5+ (macOS/Linux)
+- **CMake 3.16+** and a generator (Ninja recommended)
+- **C++17 compiler**: GCC 7+ / MinGW-w64, Clang 5+, MSVC 2017+
 
 ### Dependencies
-All dependencies are managed automatically by Bazel:
-- **OpenSSL 3.5.4**: For DES encryption in VNC authentication and TLS/SSL support for secure WebSocket connections
-- **zlib 1.3.1**: For ZRLE compression
-- **Google Test 1.17.0**: For unit and integration tests
+- **OpenSSL 3.x** (`find_package(OpenSSL)`): DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS for `wss://`
+- **zlib** (`find_package(ZLIB)`): ZRLE
+- Fetched automatically at configure time (FetchContent):
+  - **GoogleTest 1.17.0** â€” tests (`CPP_VNC_BUILD_TESTS`, default ON)
+  - **cpp-httplib 0.15.3** and **nlohmann/json 3.11.3** â€” the VMware console helper only (`CPP_VNC_BUILD_VMWARE`, default ON)
 
-### Platform-Specific
-- **Windows**: Windows Sockets 2 (ws2_32.lib), Cryptography API (crypt32.lib)
-- **Linux**: Standard POSIX sockets
+On Windows with Strawberry Perl's MinGW toolchain both OpenSSL and zlib are already on the path; with MSVC use vcpkg or point `OPENSSL_ROOT_DIR` / `ZLIB_ROOT` at an install.
 
 ## Building
 
-### Clone the Repository
 ```bash
 git clone https://gitlab.centlake.local/es/cpp-vnc.git
 cd cpp-vnc
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-### Build All Targets
-```bash
-# Build everything
-bazel build //...
+Options:
 
-# Build specific targets
-bazel build //:cpp-vnc          # Client example
-bazel build //:vnc-server       # Server example
-```
+| Option | Default | Effect |
+| --- | --- | --- |
+| `CPP_VNC_BUILD_TESTS` | ON | Build the gtest suite and register it with CTest |
+| `CPP_VNC_BUILD_EXAMPLES` | ON | Build `vnc-client`, `vnc-server`, `vnc-smoketest` |
+| `CPP_VNC_BUILD_VMWARE` | ON | Build `rfb_vmware` (vSphere API â†’ WebMKS ticket) |
 
-### Platform-Specific Builds
+Targets:
 
-#### Windows
-```bash
-bazel build --config windows_dbg //:cpp-vnc
-```
+| Target | What it is |
+| --- | --- |
+| `rfb` (`cpp-vnc::rfb`) | The library: client, server, transports, encodings |
+| `rfb_vmware` (`cpp-vnc::rfb_vmware`) | VMware WebMKS console access (`rfb_vmware_console.hpp`) |
+| `vnc-client` | Example client: connects, dumps updates, saves screenshots |
+| `vnc-server` | Example server with an animated test pattern |
+| `vnc-smoketest` | Connect (TCP, WebSocket or VMware VM console), capture, write a PNG |
 
-#### Linux
-```bash
-bazel build //:cpp-vnc
-```
-
-### Build Outputs
-- **Client**: `bazel-bin/cpp-vnc` (or `cpp-vnc.exe` on Windows)
-- **Server**: `bazel-bin/vnc-server` (or `vnc-server.exe` on Windows)
+To use the library from another CMake project, `add_subdirectory(cpp-vnc)` (or FetchContent it) and link `cpp-vnc::rfb`. Headers are included by bare name (`#include "rfb_client.hpp"`).
 
 ## Usage
 
-### Running the Client Example
+### vnc-smoketest
 
-The client example connects to a VNC server and processes framebuffer updates.
+The quickest way to prove the whole stack against a real server â€” transport, TLS, handshake, decoders, framebuffer compositing â€” from the command line:
 
 ```bash
-# Connect to localhost:5900 (display 0)
-./bazel-bin/cpp-vnc
+# Plain VNC
+./build/vnc-smoketest --host 192.168.1.100 --display 1 --password secret --out screen.png
 
-# Connect to specific host and display
-./bazel-bin/cpp-vnc 192.168.1.100 1
+# RFB over WebSocket (wss:// verifies the certificate by default)
+./build/vnc-smoketest --url wss://host:443/path --ca-file my-ca.pem
 
-# Connect with password
-./bazel-bin/cpp-vnc 192.168.1.100 1 mypassword
+# VMware VM console via vCenter/ESXi (acquires a WebMKS ticket, then connects)
+export VCENTER_PASSWORD=...
+./build/vnc-smoketest --vcenter vcsa.example --user administrator@vsphere.local \
+    --vm "My VM" --resolution 1280x800 --out screen.png -v
 
-# Show help
-./bazel-bin/cpp-vnc --help
+# Force a single decoder to isolate a rendering question
+./build/vnc-smoketest --host h --encodings raw
 ```
 
-**Features demonstrated:**
-- Protocol handshake and authentication
-- Setting preferred encodings
-- Requesting framebuffer updates
-- Processing server messages
-- Sending keyboard and pointer events
-- Clipboard (cut text) operations
+Use `--insecure` only for lab hosts with self-signed certificates.
+
+### Running the Client Example
+
+```bash
+./build/vnc-client                         # localhost, display 0
+./build/vnc-client 192.168.1.100 1 mypass  # host, display, password
+./build/vnc-client localhost 0 "" --encodings=raw,zrle
+./build/vnc-client --help
+```
 
 ### Running the Server Example
 
-The server example creates a VNC server with an animated test pattern.
-
 ```bash
-# Start server on port 5900 (display 0)
-./bazel-bin/vnc-server
-
-# Start server on specific display
-./bazel-bin/vnc-server 1
-
-# Start server with password
-./bazel-bin/vnc-server 1 mypassword
-
-# Show help
-./bazel-bin/vnc-server --help
+./build/vnc-server          # display 0 (port 5900)
+./build/vnc-server 1 mypass # display 1 with a password
 ```
-
-**Features demonstrated:**
-- Server initialization and configuration
-- Accepting client connections
-- Handling multiple concurrent clients
-- Processing client messages (keyboard, pointer, clipboard)
-- Sending framebuffer updates
-- Interactive drawing (click to draw circles)
-- Animated content
 
 ### Basic Client Integration
 
+`rfb::Client` keeps a composite of the whole screen itself: every decoded rectangle, CopyRect and DesktopSize is applied to `client.framebuffer()` before `onFramebufferUpdate` fires, so an application only has to read pixels when it wants to render.
+
 ```cpp
 #include "rfb_client.hpp"
+#include "rfb_pixel_format.hpp"
 
 int main() {
-    rfb::Client client;
-    
-    // Setup callbacks
+    rfb::Client client;                       // or rfb::Client(rfb::TransportType::WEBSOCKET)
+
     rfb::ClientCallbacks callbacks;
-    callbacks.on_connected = [](const rfb::ServerInit& info) {
-        std::cout << "Connected to " << info.name << std::endl;
+    callbacks.onConnected = [](const rfb::ServerInit& info) {
+        std::cout << "Connected to " << info.name << " ("
+                  << info.framebufferWidth << "x" << info.framebufferHeight << ")\n";
     };
-    callbacks.on_framebuffer_update = [](const rfb::FramebufferUpdateMsg& update) {
-        // Process framebuffer update
+    callbacks.onFramebufferUpdate = [&](const rfb::FramebufferUpdateMsg&) {
+        const rfb::Framebuffer& fb = client.framebuffer();   // already up to date
+        // ... blit fb.pixels() (in fb.pixelFormat()) to the screen ...
+        client.framebuffer().clearDirtyRegions();
     };
-    client.set_callbacks(callbacks);
-    
-    // Connect to server
-    client.connect("localhost", 0, "password");
-    
-    // Set encodings
-    std::vector<rfb::S32> encodings = {
+    callbacks.onDesktopResize = [](rfb::U16 w, rfb::U16 h) { /* resize the window */ };
+    callbacks.onError = [](const std::string& e) { std::cerr << e << "\n"; };
+    client.setCallbacks(callbacks);
+
+    client.connect("192.168.1.100", 1, "password");   // display 1 = port 5901
+    client.setEncodings({
         static_cast<rfb::S32>(rfb::EncodingType::ZRLE),
-        static_cast<rfb::S32>(rfb::EncodingType::Raw)
-    };
-    client.set_encodings(encodings);
-    
-    // Request framebuffer update
-    const auto& info = client.server_info();
-    client.request_framebuffer_update(0, 0, info.framebuffer_width, 
-                                     info.framebuffer_height, false);
-    
-    // Process messages
-    while (client.is_connected()) {
-        client.process_message();
+        static_cast<rfb::S32>(rfb::EncodingType::Hextile),
+        static_cast<rfb::S32>(rfb::EncodingType::CopyRect),
+        static_cast<rfb::S32>(rfb::EncodingType::Raw),
+        static_cast<rfb::S32>(rfb::EncodingType::DesktopSizePseudo)});
+    client.requestFramebufferUpdate(0, 0, client.serverInfo().framebufferWidth,
+                                    client.serverInfo().framebufferHeight, false);
+
+    while (client.isConnected()) {
+        if (!client.processMessage()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    
-    return 0;
 }
+```
+
+`setPixelFormat()` switches the decoder and the framebuffer to the new format in the same call; send it before the first `requestFramebufferUpdate()` as the RFC recommends.
+
+### WebSocket and TLS
+
+Pass a `ws://` or `wss://` URL as the host:
+
+```cpp
+rfb::Client client(rfb::TransportType::WEBSOCKET);
+client.setTLSCAFile("corp-ca.pem");   // optional: trust a private CA as well as the system store
+// client.setTLSVerify(false);        // lab hosts with self-signed certificates only
+client.connect("wss://esxi.example:443/ticket/" + ticket, 0, "");
+```
+
+Certificates are **verified by default** (chain against the platform store â€” the Windows ROOT store is imported automatically â€” plus hostname check). The upgrade request offers `Sec-WebSocket-Protocol: binary`, which VMware WebMKS requires.
+
+### VMware VM consoles
+
+`rfb_vmware_console.hpp` does the vSphere API work (REST login, VM lookup by name, SOAP `AcquireTicket`) and returns the `wss://` URL for the VM's WebMKS console:
+
+```cpp
+#include "rfb_vmware_console.hpp"
+
+rfb::vmware::VCenterCredentials creds;
+creds.host = "vcsa.example";
+creds.username = "administrator@vsphere.local";
+creds.password = std::getenv("VCENTER_PASSWORD");
+// creds.caFile = "corp-ca.pem";  creds.insecure = true;  creds.verbose = true;
+
+// Optional: ask the guest (via VMware Tools) for a screen size first.
+rfb::vmware::setScreenResolution(creds, "My VM", 1280, 800);
+
+rfb::vmware::ConsoleTicket ticket = rfb::vmware::acquireConsoleTicket(creds, "My VM");
+rfb::Client client(rfb::TransportType::WEBSOCKET);
+client.connect(ticket.websocketUrl(), 0, "");   // tickets expire in minutes: connect immediately
 ```
 
 ### Basic Server Integration
@@ -238,182 +256,51 @@ int main() {
     rfb::Framebuffer framebuffer;
     
     // Configure server
-    server.set_framebuffer_size(1024, 768);
-    server.set_pixel_format(rfb::pixel_format_rgb888());
-    server.set_name("My VNC Server");
-    server.set_password("mypassword");
+    server.setFramebufferSize(1024, 768);
+    server.setPixelFormat(rfb::pixelFormatRgb888());
+    server.setName("My VNC Server");
+    server.setPassword("mypassword");
     
     // Initialize framebuffer
-    framebuffer.initialize(1024, 768, rfb::pixel_format_rgb888());
+    framebuffer.initialize(1024, 768, rfb::pixelFormatRgb888());
     
     // Setup callbacks
     rfb::ServerCallbacks callbacks;
-    callbacks.on_client_connected = [](rfb::ServerSession* session) {
+    callbacks.onClientConnected = [](rfb::ServerSession* session) {
         std::cout << "Client connected" << std::endl;
     };
-    callbacks.on_framebuffer_update_request = [&](rfb::ServerSession* session,
+    callbacks.onFramebufferUpdateRequest = [&](rfb::ServerSession* session,
                                                    rfb::U16 x, rfb::U16 y,
                                                    rfb::U16 w, rfb::U16 h,
                                                    bool incremental) {
         // Send framebuffer update to client
     };
-    server.set_callbacks(callbacks);
+    server.setCallbacks(callbacks);
     
     // Start server on display 0 (port 5900)
     server.start(0);
     
     // Main loop
-    while (server.is_running()) {
-        server.accept_client();
-        server.process_messages();
+    while (server.isRunning()) {
+        server.acceptClient();
+        server.processMessages();
     }
     
     return 0;
 }
 ```
 
-### Using WebSocket Transport
+## Testing
 
-The library supports WebSocket connections in addition to direct TCP connections, enabling browser-based VNC clients and traversal through HTTP-aware firewalls.
+Over 390 test cases run under CTest:
 
-#### WebSocket Client Example
-
-```cpp
-#include "rfb_transport.hpp"
-#include "rfb_client.hpp"
-
-int main() {
-    // Create WebSocket transport
-    auto ws_transport = rfb::create_transport(rfb::TransportType::WEBSOCKET);
-    
-    // Connect to WebSocket-enabled VNC server
-    ws_transport->connect("vnc.example.com", 5900);
-    
-    // Use with RFB client (pass transport to client constructor if supported)
-    // Or use transport directly for custom implementations
-    
-    return 0;
-}
-```
-
-#### WebSocket Server Example
-
-```cpp
-#include "rfb_transport.hpp"
-
-int main() {
-    // Create WebSocket transport for server
-    auto ws_transport = rfb::create_transport(rfb::TransportType::WEBSOCKET);
-    
-    // Listen on port 5900
-    ws_transport->listen(5900);
-    
-    // Accept WebSocket connections
-    while (true) {
-        auto client = ws_transport->accept();
-        // Handle client connection
-        // Note: WebSocket handshake is automatically performed
-    }
-    
-    return 0;
-}
-```
-
-#### WebSocket Protocol Features
-
-- **HTTP/1.1 Upgrade**: Automatic upgrade from HTTP to WebSocket
-- **Binary Frames**: RFB data transmitted in WebSocket binary frames
-- **Masking**: Client-to-server frames are properly masked per RFC 6455
-- **Control Frames**: Automatic handling of Ping/Pong and Close frames
-- **Compatible API**: Same interface as TCP transport for easy switching
-- **TLS/SSL Support**: Secure WebSocket connections (wss://) with OpenSSL
-
-#### WebSocket with TLS (wss://)
-
-The WebSocket transport supports TLS encryption for secure connections:
-
-**Client Example:**
-```cpp
-#include "rfb_websocket.hpp"
-
-int main() {
-    rfb::WebSocketTransport ws_transport;
-    
-    // Enable TLS
-    ws_transport.enableTLS(true);
-    
-    // Optional: Disable certificate verification (not recommended for production)
-    ws_transport.setTLSVerify(false);
-    
-    // Connect using wss:// URL (TLS enabled automatically)
-    ws_transport.connect("wss://secure.vnc.example.com:5900/websockify");
-    
-    // Or explicitly enable TLS and connect
-    ws_transport.enableTLS(true);
-    ws_transport.connect("secure.vnc.example.com", 5900);
-    
-    return 0;
-}
-```
-
-**Server Example:**
-```cpp
-#include "rfb_websocket.hpp"
-
-int main() {
-    rfb::WebSocketTransport ws_server;
-    
-    // Enable TLS for server
-    ws_server.enableTLS(true);
-    
-    // Set certificate and private key
-    ws_server.setTLSCertificate("/path/to/cert.pem", "/path/to/key.pem");
-    
-    // Listen on port 5900
-    ws_server.listen(5900);
-    
-    // Accept secure WebSocket connections
-    while (true) {
-        auto client = ws_server.accept();
-        // Handle secure client connection
-    }
-    
-    return 0;
-}
-```
-
-**TLS Configuration Options:**
-- `enableTLS(bool)`: Enable or disable TLS
-- `setTLSCertificate(cert_path, key_path)`: Set server certificate and private key (required for server mode)
-- `setTLSVerify(bool)`: Enable or disable certificate verification (client mode)
-- `isTLSEnabled()`: Check if TLS is enabled
-
-**URL Protocol Detection:**
-- `ws://`: Standard WebSocket (port 80 default)
-- `wss://`: Secure WebSocket with TLS (port 443 default)
-
-
-
-The project includes comprehensive test coverage with over 445 test cases covering all components.
-
-### Run All Tests
 ```bash
-bazel test //...
+ctest --test-dir build --output-on-failure
+ctest --test-dir build -R ClientTest        # one suite
+./build/rfb_client_test --gtest_filter='*Abortive*'
 ```
 
-### Run Specific Test Suites
-```bash
-# Unit tests
-bazel test //:rfb_buffer_test
-bazel test //:rfb_pixel_format_test
-bazel test //:rfb_messages_test
-bazel test //:rfb_encoding_raw_test
-bazel test //:rfb_encoding_zrle_test
-bazel test //:rfb_websocket_test
-
-# Integration tests
-bazel test //:rfb_integration_test
-```
+`rfb_client_test` drives `rfb::Client` against an in-process fake RFB server, including the three disconnect shapes (FIN, RST, silent) that `tools/fake-rfb.ps1` reproduces by hand against a running binary.
 
 ### Test Categories
 
@@ -425,7 +312,8 @@ bazel test //:rfb_integration_test
 - **Security**: VNC authentication, DES encryption
 - **Encodings**: All encoding types (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE)
 - **Framebuffer**: Pixel operations, dirty region tracking
-- **Transport**: TCP and WebSocket transport implementations
+- **Transport**: TCP and WebSocket transport implementations, WebSocket upgrade against a fake server
+- **Client**: framebuffer compositing, SetPixelFormat sync, disconnect detection (fake RFB server)
 
 #### Integration Tests (~20 tests)
 - **Connection**: Handshake with/without authentication
@@ -478,55 +366,57 @@ VNC client implementation.
 **Methods:**
 - `connect(host, display, password)`: Connect to VNC server
 - `disconnect()`: Close connection
-- `set_callbacks(callbacks)`: Set event callbacks
-- `set_pixel_format(format)`: Request pixel format change
-- `set_encodings(encodings)`: Set supported encodings
-- `request_framebuffer_update(x, y, w, h, incremental)`: Request update
-- `send_key_event(key, down)`: Send keyboard event
-- `send_pointer_event(button_mask, x, y)`: Send mouse event
-- `send_cut_text(text)`: Send clipboard text
-- `process_message()`: Process one message (non-blocking)
-- `run_event_loop()`: Run message loop (blocking)
+- `setCallbacks(callbacks)`: Set event callbacks
+- `setPixelFormat(format)`: Request pixel format change (decoder and framebuffer switch with it)
+- `framebuffer()`: The composite screen, kept current by the client
+- `setTLSVerify(bool)` / `setTLSCAFile(path)`: TLS policy for wss:// (verified by default)
+- `setEncodings(encodings)`: Set supported encodings
+- `requestFramebufferUpdate(x, y, w, h, incremental)`: Request update
+- `sendKeyEvent(key, down)`: Send keyboard event
+- `sendPointerEvent(button_mask, x, y)`: Send mouse event
+- `sendCutText(text)`: Send clipboard text
+- `processMessage()`: Process one message (non-blocking)
+- `runEventLoop()`: Run message loop (blocking)
 
 #### `rfb::Server`
 VNC server implementation.
 
 **Methods:**
-- `set_framebuffer_size(width, height)`: Configure framebuffer dimensions
-- `set_pixel_format(format)`: Set server pixel format
-- `set_name(name)`: Set server name
-- `set_password(password)`: Enable VNC authentication
+- `setFramebufferSize(width, height)`: Configure framebuffer dimensions
+- `setPixelFormat(format)`: Set server pixel format
+- `setName(name)`: Set server name
+- `setPassword(password)`: Enable VNC authentication
 - `start(display)`: Start listening on display port
 - `stop()`: Stop server
-- `set_callbacks(callbacks)`: Set event callbacks
-- `accept_client()`: Accept pending client (non-blocking)
-- `process_messages()`: Process messages from all clients
-- `run_event_loop()`: Run accept/process loop (blocking)
-- `broadcast_framebuffer_update(msg)`: Send update to all clients
+- `setCallbacks(callbacks)`: Set event callbacks
+- `acceptClient()`: Accept pending client (non-blocking)
+- `processMessages()`: Process messages from all clients
+- `runEventLoop()`: Run accept/process loop (blocking)
+- `broadcastFramebufferUpdate(msg)`: Send update to all clients
 
 #### `rfb::ServerSession`
 Represents a single client session on the server.
 
 **Methods:**
-- `is_connected()`: Check if session is active
+- `isConnected()`: Check if session is active
 - `disconnect()`: Close session
-- `send_framebuffer_update(msg)`: Send update to this client
-- `send_bell()`: Send bell notification
-- `send_cut_text(text)`: Send clipboard text
-- `process_message()`: Process one message from this client
+- `sendFramebufferUpdate(msg)`: Send update to this client
+- `sendBell()`: Send bell notification
+- `sendCutText(text)`: Send clipboard text
+- `processMessage()`: Process one message from this client
 
 #### `rfb::Framebuffer`
 Framebuffer with dirty region tracking.
 
 **Methods:**
 - `initialize(width, height, format)`: Initialize framebuffer
-- `set_pixel(x, y, color)`: Set single pixel
-- `get_pixel(x, y)`: Get single pixel
-- `fill_rectangle(x, y, w, h, color)`: Fill region with color
-- `get_rectangle(x, y, w, h)`: Get pixel data from region
-- `mark_dirty(x, y, w, h)`: Mark region as dirty
-- `get_dirty_regions()`: Get all dirty regions
-- `clear_dirty_regions()`: Clear dirty tracking
+- `setPixel(x, y, color)`: Set single pixel
+- `getPixel(x, y)`: Get single pixel
+- `fillRectangle(x, y, w, h, color)`: Fill region with color
+- `getRectangle(x, y, w, h)`: Get pixel data from region
+- `markDirty(x, y, w, h)`: Mark region as dirty
+- `getDirtyRegions()`: Get all dirty regions
+- `clearDirtyRegions()`: Clear dirty tracking
 
 ### Callback Structures
 
@@ -587,6 +477,8 @@ Choose encodings based on your use case:
 - **Extended Security Types**: Only None and VNC Auth currently supported
 - **Clipboard Extended Formats**: Only text/plain supported
 - **IPv6**: Not yet supported
+- **Server-side ZRLE**: `encodeZrle()` starts a fresh zlib stream per rectangle; RFC 6143 requires one stream per connection, so real clients will fail on the second ZRLE rectangle. The client side is correct.
+- **Palette (colour-map) servers**: the client tracks `SetColorMapEntries` but the framebuffer holds raw indices; request a true-colour format with `setPixelFormat()`
 
 ## Contributing
 
@@ -612,7 +504,7 @@ Internal project - License TBD
 
 ## Version
 
-Current Version: 0.1.0
+Current Version: 0.2.0 — see [CHANGELOG.md](CHANGELOG.md)
 
 ## Authors
 

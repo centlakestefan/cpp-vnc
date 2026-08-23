@@ -13,7 +13,7 @@ namespace rfb {
 
 // Subrectangle structure for RRE encoding
 struct RRESubrect {
-    U32 pixel_value;
+    U32 pixelValue;
     U16 x;
     U16 y;
     U16 width;

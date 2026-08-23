@@ -69,8 +69,16 @@ public:
     // TLS configuration
     void enableTLS(bool enable = true);
     void setTLSCertificate(const std::string& cert_path, const std::string& key_path);
-    void setTLSVerify(bool verify = true);
+    void setTLSVerify(bool verify) override;
+    void setTLSCAFile(const std::string& pem_path) override;
     bool isTLSEnabled() const { return m_useTLS; }
+    bool isTLSVerifyEnabled() const { return m_tlsVerify; }
+
+    // Splits "[ws://|wss://]host[:port][/path]". Throws WebSocketException on
+    // a malformed URL, including one containing whitespace or control
+    // characters (which would otherwise be written verbatim into the HTTP
+    // upgrade request and corrupt it). Sets m_useTLS for wss://.
+    void parseUrl(const std::string& url, std::string& host, U16& port, std::string& path);
     
     // Send operations
     void send(const Buffer& buffer) override;
@@ -110,6 +118,7 @@ private:
     bool m_tlsVerify;
     std::string m_certPath;
     std::string m_keyPath;
+    std::string m_caFile;
     SSL_CTX* m_sslCtx;
     SSL* m_ssl;
     bool m_ownsSslCtx;  // Track whether we own the SSL context
@@ -134,7 +143,6 @@ private:
     bool receiveFrame(std::vector<U8>& frame_data, WebSocketOpcode& opcode);
     std::string generateWebsocketKey();
     std::string computeWebsocketAccept(const std::string& key);
-    void parseUrl(const std::string& url, std::string& host, U16& port, std::string& path);
     
     // Low-level socket operations (TLS-aware)
     void socketSend(const U8* data, size_t size);

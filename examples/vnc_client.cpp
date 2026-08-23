@@ -6,23 +6,12 @@
 #include <vector>
 #include <algorithm>
 #include "rfb_client.hpp"
+#include "rfb_encoding_manager.hpp"
+#include "rfb_pixel_format.hpp"
 #include "rfb_types.hpp"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
-
-// Forward declaration to avoid Rectangle name conflict between
-// rfb_framebuffer.hpp and rfb_server_messages.hpp
-namespace rfb {
-    class EncodingManager {
-    public:
-        static EncodingManager& instance();
-        bool isSupported(EncodingType type) const;
-        const char* getEncodingName(EncodingType type) const;
-        std::vector<EncodingType> getSupportedEncodings() const;
-        std::vector<EncodingType> getSupportedPseudoEncodings() const;
-    };
-}
 
 // Simple VNC client example demonstrating the library usage
 
@@ -152,107 +141,30 @@ std::string get_encoding_names(const std::vector<rfb::S32>& encodings) {
     return result;
 }
 
-// Virtual framebuffer for accumulating VNC updates
+// Saves the client's composite framebuffer as a PNG.
 //
-// This class demonstrates the proper architecture for a VNC client:
-// 1. Maintains a complete pixel buffer (width x height) of the remote screen
-// 2. Applies each rectangle update to the buffer (handles all encodings)
-// 3. Handles CopyRect by copying from source to destination within the buffer
-// 4. Can save the complete screen state as PNG at any time
-//
-// In a real application, you would:
-// - Call apply_rectangle() for each received rectangle update
-// - Use the pixels_ buffer to blit/render to your display surface
-// - Handle CopyRect efficiently (already implemented)
-// - Support incremental updates (partial screen changes)
-//
-class VirtualFramebuffer {
-private:
-    rfb::U16 width_;
-    rfb::U16 height_;
-    std::vector<rfb::U32> pixels_;  // Format: 0xAARRGGBB
-
-public:
-    VirtualFramebuffer(rfb::U16 width, rfb::U16 height)
-        : width_(width), height_(height), pixels_(width * height, 0xFF000000) {
-        // Initialize to black (0xFF000000 = opaque black)
+// rfb::Client keeps the whole screen up to date itself — every decoded
+// rectangle, CopyRect and DesktopSize is applied to Client::framebuffer()
+// before onFramebufferUpdate fires — so an application only has to convert
+// pixels from the negotiated format when it wants to render.
+static void saveAsPng(const rfb::Framebuffer& fb, const std::string& filename) {
+    const rfb::PixelFormat& fmt = fb.pixelFormat();
+    const std::vector<rfb::U32>& pixels = fb.pixels();
+    std::vector<rfb::U8> rgb(pixels.size() * 3);
+    auto scale = [](rfb::U16 value, rfb::U16 max) -> rfb::U8 {
+        return max == 0 ? 0 : static_cast<rfb::U8>((static_cast<unsigned>(value) * 255 + max / 2) / max);
+    };
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        rgb[i * 3 + 0] = scale(rfb::extractRed(pixels[i], fmt), fmt.redMax);
+        rgb[i * 3 + 1] = scale(rfb::extractGreen(pixels[i], fmt), fmt.greenMax);
+        rgb[i * 3 + 2] = scale(rfb::extractBlue(pixels[i], fmt), fmt.blueMax);
     }
-
-    // Apply a rectangle update to the framebuffer
-    void apply_rectangle(const rfb::Rectangle& rect) {
-        if (rect.encodingType == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
-            // CopyRect: copy from source coordinates to destination
-            if (rect.pixelData.size() >= 4) {
-                rfb::U16 src_x = (rect.pixelData[0] << 8) | rect.pixelData[1];
-                rfb::U16 src_y = (rect.pixelData[2] << 8) | rect.pixelData[3];
-
-                // Copy pixels from (src_x, src_y) to (rect.x_position, rect.y_position)
-                for (rfb::U16 y = 0; y < rect.height; ++y) {
-                    for (rfb::U16 x = 0; x < rect.width; ++x) {
-                        rfb::U16 src_px = src_x + x;
-                        rfb::U16 src_py = src_y + y;
-                        rfb::U16 dst_px = rect.xPosition + x;
-                        rfb::U16 dst_py = rect.yPosition + y;
-
-                        // Bounds check
-                        if (src_px < width_ && src_py < height_ &&
-                            dst_px < width_ && dst_py < height_) {
-                            size_t src_offset = src_py * width_ + src_px;
-                            size_t dst_offset = dst_py * width_ + dst_px;
-                            pixels_[dst_offset] = pixels_[src_offset];
-                        }
-                    }
-                }
-            }
-        } else if (!rect.decodedPixels.empty()) {
-            // Normal encoding: write decoded pixels to framebuffer
-            for (rfb::U16 y = 0; y < rect.height; ++y) {
-                for (rfb::U16 x = 0; x < rect.width; ++x) {
-                    rfb::U16 fb_x = rect.xPosition + x;
-                    rfb::U16 fb_y = rect.yPosition + y;
-
-                    // Bounds check
-                    if (fb_x < width_ && fb_y < height_) {
-                        size_t src_offset = y * rect.width + x;
-                        size_t dst_offset = fb_y * width_ + fb_x;
-                        pixels_[dst_offset] = rect.decodedPixels[src_offset];
-                    }
-                }
-            }
-        }
+    if (stbi_write_png(filename.c_str(), fb.width(), fb.height(), 3, rgb.data(), fb.width() * 3)) {
+        std::cout << "Saved framebuffer to " << filename << " (" << fb.width() << "x"  << fb.height() << ")" << std::endl;
+    } else {
+        std::cerr << "Failed to save PNG file: " << filename << std::endl;
     }
-
-    // Save framebuffer to PNG file
-    void save_as_png(const std::string& filename) const {
-        std::vector<rfb::U8> rgb_data(width_ * height_ * 3);
-
-        for (int y = 0; y < height_; ++y) {
-            for (int x = 0; x < width_; ++x) {
-                size_t src_offset = y * width_ + x;
-                size_t dst_offset = (y * width_ + x) * 3;
-
-                // Extract RGB from U32 pixel (format: 0xAARRGGBB)
-                rfb::U32 pixel = pixels_[src_offset];
-                rfb::U8 red = (pixel >> 16) & 0xFF;
-                rfb::U8 green = (pixel >> 8) & 0xFF;
-                rfb::U8 blue = pixel & 0xFF;
-
-                rgb_data[dst_offset + 0] = red;
-                rgb_data[dst_offset + 1] = green;
-                rgb_data[dst_offset + 2] = blue;
-            }
-        }
-
-        if (stbi_write_png(filename.c_str(), width_, height_, 3, rgb_data.data(), width_ * 3)) {
-            std::cout << "Saved framebuffer to " << filename << " (" << width_ << "x" << height_ << ")\n";
-        } else {
-            std::cerr << "Failed to save PNG file: " << filename << "\n";
-        }
-    }
-
-    rfb::U16 width() const { return width_; }
-    rfb::U16 height() const { return height_; }
-};
+}
 
 int main(int argc, char* argv[]) {
     // Parse command line arguments
@@ -313,13 +225,10 @@ int main(int argc, char* argv[]) {
     // Create client
     rfb::Client client;
 
-    // Virtual framebuffer will be created after connection
-    std::unique_ptr<VirtualFramebuffer> framebuffer;
-
     // Setup callbacks
     rfb::ClientCallbacks callbacks;
 
-    callbacks.onConnected = [&framebuffer](const rfb::ServerInit& server_info) {
+    callbacks.onConnected = [](const rfb::ServerInit& server_info) {
         std::cout << "\n=== Connected to server ===\n";
         std::cout << "Server name: " << server_info.name << "\n";
         std::cout << "Framebuffer size: " << server_info.framebufferWidth
@@ -327,14 +236,6 @@ int main(int argc, char* argv[]) {
         std::cout << "Pixel format:\n";
         print_pixel_format(server_info.pixelFormat);
 
-        // Create virtual framebuffer to accumulate updates
-        framebuffer = std::make_unique<VirtualFramebuffer>(
-            server_info.framebufferWidth,
-            server_info.framebufferHeight
-        );
-        std::cout << "\nInitialized virtual framebuffer ("
-                  << server_info.framebufferWidth << "x"
-                  << server_info.framebufferHeight << " pixels)\n";
     };
 
     bool got_pixels = false;
@@ -358,10 +259,8 @@ int main(int argc, char* argv[]) {
             }
             std::cout << "\n";
 
-            // Apply rectangle to virtual framebuffer
-            if (framebuffer) {
-                framebuffer->apply_rectangle(rect);
-
+            // The rectangle has already been applied to client.framebuffer().
+            {
                 // Track if we've received actual pixel data
                 if (!rect.decodedPixels.empty() ||
                     rect.encodingType == static_cast<rfb::S32>(rfb::EncodingType::CopyRect)) {
@@ -463,9 +362,9 @@ int main(int argc, char* argv[]) {
             std::cout << "Successfully received framebuffer pixel data!\n";
 
             // Save first screenshot now that we have the complete initial framebuffer
-            if (framebuffer) {
+            {
                 std::string filename = "screenshot_" + std::to_string(screenshot_count++) + ".png";
-                framebuffer->save_as_png(filename);
+                saveAsPng(client.framebuffer(), filename);
             }
         } else {
             std::cout << "WARNING: No pixel data received from server\n";
@@ -509,9 +408,9 @@ int main(int argc, char* argv[]) {
         }
 
         // Now save the final screenshot from the complete framebuffer
-        if (framebuffer) {
+        {
             std::string filename = "screenshot_" + std::to_string(screenshot_count++) + ".png";
-            framebuffer->save_as_png(filename);
+            saveAsPng(client.framebuffer(), filename);
             std::cout << "Saved final screenshot after animation completed\n";
         }
         

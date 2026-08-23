@@ -41,7 +41,7 @@ U32 createPixel(U16 red, U16 green, U16 blue, const PixelFormat& format) {
     return pixel;
 }
 
-U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
+U32 convertPixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
     // Extract color components from source format
     U16 red = extractRed(pixel, from);
     U16 green = extractGreen(pixel, from);
@@ -62,7 +62,7 @@ U32 convert_pixel(U32 pixel, const PixelFormat& from, const PixelFormat& to) {
     return createPixel(red, green, blue, to);
 }
 
-PixelFormat pixel_format_rgb888() {
+PixelFormat pixelFormatRgb888() {
     PixelFormat format{};
     format.bitsPerPixel = 32;
     format.depth = 24;
@@ -80,7 +80,7 @@ PixelFormat pixel_format_rgb888() {
     return format;
 }
 
-PixelFormat pixel_format_rgb565() {
+PixelFormat pixelFormatRgb565() {
     PixelFormat format{};
     format.bitsPerPixel = 16;
     format.depth = 16;
@@ -98,7 +98,7 @@ PixelFormat pixel_format_rgb565() {
     return format;
 }
 
-PixelFormat pixel_format_rgb555() {
+PixelFormat pixelFormatRgb555() {
     PixelFormat format{};
     format.bitsPerPixel = 16;
     format.depth = 15;
@@ -116,7 +116,7 @@ PixelFormat pixel_format_rgb555() {
     return format;
 }
 
-PixelFormat pixel_format_rgb8() {
+PixelFormat pixelFormatRgb8() {
     PixelFormat format{};
     format.bitsPerPixel = 8;
     format.depth = 8;
@@ -134,7 +134,7 @@ PixelFormat pixel_format_rgb8() {
     return format;
 }
 
-U32 swap_pixel_bytes(U32 pixel, U8 bytes_per_pixel) {
+U32 swapPixelBytes(U32 pixel, U8 bytes_per_pixel) {
     switch (bytes_per_pixel) {
         case 1:
             return pixel;

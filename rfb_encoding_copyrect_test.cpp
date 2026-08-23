@@ -9,7 +9,7 @@ TEST(CopyRectEncodingTest, EncodeBasic) {
     U16 src_x = 100;
     U16 src_y = 200;
     
-    std::vector<U8> encoded = encode_copyrect(src_x, src_y);
+    std::vector<U8> encoded = encodeCopyrect(src_x, src_y);
     
     // CopyRect data is 4 bytes: 2 bytes src_x + 2 bytes src_y
     EXPECT_EQ(encoded.size(), 4);
@@ -19,27 +19,27 @@ TEST(CopyRectEncodingTest, EncodeTopLeft) {
     U16 src_x = 0;
     U16 src_y = 0;
     
-    std::vector<U8> encoded = encode_copyrect(src_x, src_y);
+    std::vector<U8> encoded = encodeCopyrect(src_x, src_y);
     
     EXPECT_EQ(encoded.size(), 4);
     
     // Verify the bytes are in network byte order (big-endian)
     Buffer buf(encoded);
-    EXPECT_EQ(buf.read_u16(), 0);
-    EXPECT_EQ(buf.read_u16(), 0);
+    EXPECT_EQ(buf.readU16(), 0);
+    EXPECT_EQ(buf.readU16(), 0);
 }
 
 TEST(CopyRectEncodingTest, EncodeBottomRight) {
     U16 src_x = 1919;
     U16 src_y = 1079;
     
-    std::vector<U8> encoded = encode_copyrect(src_x, src_y);
+    std::vector<U8> encoded = encodeCopyrect(src_x, src_y);
     
     EXPECT_EQ(encoded.size(), 4);
     
     Buffer buf(encoded);
-    EXPECT_EQ(buf.read_u16(), 1919);
-    EXPECT_EQ(buf.read_u16(), 1079);
+    EXPECT_EQ(buf.readU16(), 1919);
+    EXPECT_EQ(buf.readU16(), 1079);
 }
 
 TEST(CopyRectEncodingTest, EncodeVariousCoordinates) {
@@ -57,23 +57,23 @@ TEST(CopyRectEncodingTest, EncodeVariousCoordinates) {
     };
     
     for (const auto& tc : cases) {
-        std::vector<U8> encoded = encode_copyrect(tc.x, tc.y);
+        std::vector<U8> encoded = encodeCopyrect(tc.x, tc.y);
         EXPECT_EQ(encoded.size(), 4);
         
         Buffer buf(encoded);
-        EXPECT_EQ(buf.read_u16(), tc.x);
-        EXPECT_EQ(buf.read_u16(), tc.y);
+        EXPECT_EQ(buf.readU16(), tc.x);
+        EXPECT_EQ(buf.readU16(), tc.y);
     }
 }
 
 // Test CopyRect decoding
 TEST(CopyRectEncodingTest, DecodeBasic) {
     Buffer buf;
-    buf.write_u16(150);
-    buf.write_u16(250);
+    buf.writeU16(150);
+    buf.writeU16(250);
     
     U16 src_x, src_y;
-    decode_copyrect(buf.data(), src_x, src_y);
+    decodeCopyrect(buf.data(), src_x, src_y);
     
     EXPECT_EQ(src_x, 150);
     EXPECT_EQ(src_y, 250);
@@ -81,11 +81,11 @@ TEST(CopyRectEncodingTest, DecodeBasic) {
 
 TEST(CopyRectEncodingTest, DecodeZeroCoordinates) {
     Buffer buf;
-    buf.write_u16(0);
-    buf.write_u16(0);
+    buf.writeU16(0);
+    buf.writeU16(0);
     
     U16 src_x, src_y;
-    decode_copyrect(buf.data(), src_x, src_y);
+    decodeCopyrect(buf.data(), src_x, src_y);
     
     EXPECT_EQ(src_x, 0);
     EXPECT_EQ(src_y, 0);
@@ -93,11 +93,11 @@ TEST(CopyRectEncodingTest, DecodeZeroCoordinates) {
 
 TEST(CopyRectEncodingTest, DecodeMaxCoordinates) {
     Buffer buf;
-    buf.write_u16(65535);
-    buf.write_u16(65535);
+    buf.writeU16(65535);
+    buf.writeU16(65535);
     
     U16 src_x, src_y;
-    decode_copyrect(buf.data(), src_x, src_y);
+    decodeCopyrect(buf.data(), src_x, src_y);
     
     EXPECT_EQ(src_x, 65535);
     EXPECT_EQ(src_y, 65535);
@@ -118,11 +118,11 @@ TEST(CopyRectEncodingTest, DecodeVariousCoordinates) {
     
     for (const auto& tc : cases) {
         Buffer buf;
-        buf.write_u16(tc.x);
-        buf.write_u16(tc.y);
+        buf.writeU16(tc.x);
+        buf.writeU16(tc.y);
         
         U16 src_x, src_y;
-        decode_copyrect(buf.data(), src_x, src_y);
+        decodeCopyrect(buf.data(), src_x, src_y);
         
         EXPECT_EQ(src_x, tc.x);
         EXPECT_EQ(src_y, tc.y);
@@ -134,10 +134,10 @@ TEST(CopyRectEncodingTest, RoundTripBasic) {
     U16 original_x = 42;
     U16 original_y = 84;
     
-    std::vector<U8> encoded = encode_copyrect(original_x, original_y);
+    std::vector<U8> encoded = encodeCopyrect(original_x, original_y);
     
     U16 decoded_x, decoded_y;
-    decode_copyrect(encoded, decoded_x, decoded_y);
+    decodeCopyrect(encoded, decoded_x, decoded_y);
     
     EXPECT_EQ(decoded_x, original_x);
     EXPECT_EQ(decoded_y, original_y);
@@ -159,10 +159,10 @@ TEST(CopyRectEncodingTest, RoundTripMultiple) {
     };
     
     for (const auto& tc : cases) {
-        std::vector<U8> encoded = encode_copyrect(tc.x, tc.y);
+        std::vector<U8> encoded = encodeCopyrect(tc.x, tc.y);
         
         U16 decoded_x, decoded_y;
-        decode_copyrect(encoded, decoded_x, decoded_y);
+        decodeCopyrect(encoded, decoded_x, decoded_y);
         
         EXPECT_EQ(decoded_x, tc.x);
         EXPECT_EQ(decoded_y, tc.y);
@@ -173,10 +173,10 @@ TEST(CopyRectEncodingTest, RoundTripRandomCoordinates) {
     // Test a variety of coordinate combinations
     for (U16 x = 0; x < 1000; x += 111) {
         for (U16 y = 0; y < 1000; y += 137) {
-            std::vector<U8> encoded = encode_copyrect(x, y);
+            std::vector<U8> encoded = encodeCopyrect(x, y);
             
             U16 decoded_x, decoded_y;
-            decode_copyrect(encoded, decoded_x, decoded_y);
+            decodeCopyrect(encoded, decoded_x, decoded_y);
             
             EXPECT_EQ(decoded_x, x);
             EXPECT_EQ(decoded_y, y);
@@ -190,9 +190,9 @@ TEST(CopyRectEncodingTest, EncodingConsistency) {
     U16 y = 456;
     
     // Encode multiple times
-    std::vector<U8> encoded1 = encode_copyrect(x, y);
-    std::vector<U8> encoded2 = encode_copyrect(x, y);
-    std::vector<U8> encoded3 = encode_copyrect(x, y);
+    std::vector<U8> encoded1 = encodeCopyrect(x, y);
+    std::vector<U8> encoded2 = encodeCopyrect(x, y);
+    std::vector<U8> encoded3 = encodeCopyrect(x, y);
     
     // All encodings should be identical
     EXPECT_EQ(encoded1, encoded2);
@@ -205,7 +205,7 @@ TEST(CopyRectEncodingTest, NetworkByteOrder) {
     U16 x = 0x1234;
     U16 y = 0x5678;
     
-    std::vector<U8> encoded = encode_copyrect(x, y);
+    std::vector<U8> encoded = encodeCopyrect(x, y);
     
     EXPECT_EQ(encoded.size(), 4);
     
@@ -223,7 +223,7 @@ TEST(CopyRectEncodingTest, DecodingNetworkByteOrder) {
     std::vector<U8> data = {0x12, 0x34, 0x56, 0x78};
     
     U16 x, y;
-    decode_copyrect(data, x, y);
+    decodeCopyrect(data, x, y);
     
     EXPECT_EQ(x, 0x1234);
     EXPECT_EQ(y, 0x5678);
@@ -235,10 +235,10 @@ TEST(CopyRectEncodingTest, SameSourceAndDestination) {
     U16 x = 100;
     U16 y = 100;
     
-    std::vector<U8> encoded = encode_copyrect(x, y);
+    std::vector<U8> encoded = encodeCopyrect(x, y);
     
     U16 decoded_x, decoded_y;
-    decode_copyrect(encoded, decoded_x, decoded_y);
+    decodeCopyrect(encoded, decoded_x, decoded_y);
     
     EXPECT_EQ(decoded_x, x);
     EXPECT_EQ(decoded_y, y);
@@ -249,10 +249,10 @@ TEST(CopyRectEncodingTest, LargeCoordinateDifference) {
     U16 x = 0;
     U16 y = 65535;
     
-    std::vector<U8> encoded = encode_copyrect(x, y);
+    std::vector<U8> encoded = encodeCopyrect(x, y);
     
     U16 decoded_x, decoded_y;
-    decode_copyrect(encoded, decoded_x, decoded_y);
+    decodeCopyrect(encoded, decoded_x, decoded_y);
     
     EXPECT_EQ(decoded_x, x);
     EXPECT_EQ(decoded_y, y);
@@ -272,13 +272,13 @@ TEST(CopyRectEncodingTest, SequenceOfOperations) {
     
     // Encode all operations
     for (const auto& op : operations) {
-        encoded_operations.push_back(encode_copyrect(op.first, op.second));
+        encoded_operations.push_back(encodeCopyrect(op.first, op.second));
     }
     
     // Decode and verify
     for (size_t i = 0; i < operations.size(); i++) {
         U16 x, y;
-        decode_copyrect(encoded_operations[i], x, y);
+        decodeCopyrect(encoded_operations[i], x, y);
         
         EXPECT_EQ(x, operations[i].first);
         EXPECT_EQ(y, operations[i].second);
@@ -290,7 +290,7 @@ TEST(CopyRectEncodingTest, ComparisonWithRawEncoding) {
     U16 x = 100;
     U16 y = 200;
     
-    std::vector<U8> copyrect = encode_copyrect(x, y);
+    std::vector<U8> copyrect = encodeCopyrect(x, y);
     
     // CopyRect is always 4 bytes
     EXPECT_EQ(copyrect.size(), 4);
@@ -305,24 +305,24 @@ TEST(CopyRectEncodingTest, BufferIntegration) {
     U16 x = 333;
     U16 y = 777;
     
-    std::vector<U8> encoded = encode_copyrect(x, y);
+    std::vector<U8> encoded = encodeCopyrect(x, y);
     
     // Use Buffer to read back
     Buffer buf(encoded);
-    EXPECT_EQ(buf.read_u16(), x);
-    EXPECT_EQ(buf.read_u16(), y);
+    EXPECT_EQ(buf.readU16(), x);
+    EXPECT_EQ(buf.readU16(), y);
     EXPECT_EQ(buf.remaining(), 0);
 }
 
 TEST(CopyRectEncodingTest, DecodeFromBuffer) {
     // Create a buffer with CopyRect data
     Buffer buf;
-    buf.write_u16(888);
-    buf.write_u16(999);
+    buf.writeU16(888);
+    buf.writeU16(999);
     
     // Decode
     U16 x, y;
-    decode_copyrect(buf.data(), x, y);
+    decodeCopyrect(buf.data(), x, y);
     
     EXPECT_EQ(x, 888);
     EXPECT_EQ(y, 999);

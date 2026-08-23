@@ -5,20 +5,20 @@ namespace rfb {
 
 namespace {
     // Helper functions for byte order conversion (to big-endian/network byte order)
-    inline U16 to_network_u16(U16 value) {
+    inline U16 toNetworkU16(U16 value) {
         return ((value & 0xFF00) >> 8) | ((value & 0x00FF) << 8);
     }
     
-    inline U32 to_network_u32(U32 value) {
+    inline U32 toNetworkU32(U32 value) {
         return ((value & 0xFF000000) >> 24) |
                ((value & 0x00FF0000) >> 8)  |
                ((value & 0x0000FF00) << 8)  |
                ((value & 0x000000FF) << 24);
     }
     
-    inline S32 to_network_s32(S32 value) {
+    inline S32 toNetworkS32(S32 value) {
         U32 uval = static_cast<U32>(value);
-        return static_cast<S32>(to_network_u32(uval));
+        return static_cast<S32>(toNetworkU32(uval));
     }
 }
 
@@ -40,15 +40,15 @@ std::vector<U8> serialize(const SetPixelFormatMsg& msg) {
     buffer[offset++] = msg.pixelFormat.bigEndianFlag;
     buffer[offset++] = msg.pixelFormat.trueColorFlag;
     
-    U16 redMax = to_network_u16(msg.pixelFormat.redMax);
+    U16 redMax = toNetworkU16(msg.pixelFormat.redMax);
     std::memcpy(&buffer[offset], &redMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 greenMax = to_network_u16(msg.pixelFormat.greenMax);
+    U16 greenMax = toNetworkU16(msg.pixelFormat.greenMax);
     std::memcpy(&buffer[offset], &greenMax, sizeof(U16));
     offset += sizeof(U16);
     
-    U16 blueMax = to_network_u16(msg.pixelFormat.blueMax);
+    U16 blueMax = toNetworkU16(msg.pixelFormat.blueMax);
     std::memcpy(&buffer[offset], &blueMax, sizeof(U16));
     offset += sizeof(U16);
     
@@ -75,13 +75,13 @@ std::vector<U8> serialize(const SetEncodingsMsg& msg) {
     buffer[offset++] = 0;
     
     // Number of encodings
-    U16 num_encodings = to_network_u16(static_cast<U16>(msg.encodings.size()));
+    U16 num_encodings = toNetworkU16(static_cast<U16>(msg.encodings.size()));
     std::memcpy(&buffer[offset], &num_encodings, sizeof(U16));
     offset += sizeof(U16);
     
     // Encodings
     for (S32 encoding : msg.encodings) {
-        S32 enc = to_network_s32(encoding);
+        S32 enc = toNetworkS32(encoding);
         std::memcpy(&buffer[offset], &enc, sizeof(S32));
         offset += sizeof(S32);
     }
@@ -100,22 +100,22 @@ std::vector<U8> serialize(const FramebufferUpdateRequestMsg& msg) {
     buffer[offset++] = msg.incremental;
     
     // X position
-    U16 x_pos = to_network_u16(msg.xPosition);
+    U16 x_pos = toNetworkU16(msg.xPosition);
     std::memcpy(&buffer[offset], &x_pos, sizeof(U16));
     offset += sizeof(U16);
     
     // Y position
-    U16 y_pos = to_network_u16(msg.yPosition);
+    U16 y_pos = toNetworkU16(msg.yPosition);
     std::memcpy(&buffer[offset], &y_pos, sizeof(U16));
     offset += sizeof(U16);
     
     // Width
-    U16 w = to_network_u16(msg.width);
+    U16 w = toNetworkU16(msg.width);
     std::memcpy(&buffer[offset], &w, sizeof(U16));
     offset += sizeof(U16);
     
     // Height
-    U16 h = to_network_u16(msg.height);
+    U16 h = toNetworkU16(msg.height);
     std::memcpy(&buffer[offset], &h, sizeof(U16));
     offset += sizeof(U16);
     
@@ -137,7 +137,7 @@ std::vector<U8> serialize(const KeyEventMsg& msg) {
     buffer[offset++] = 0;
     
     // Key
-    U32 key = to_network_u32(msg.key);
+    U32 key = toNetworkU32(msg.key);
     std::memcpy(&buffer[offset], &key, sizeof(U32));
     offset += sizeof(U32);
     
@@ -155,12 +155,12 @@ std::vector<U8> serialize(const PointerEventMsg& msg) {
     buffer[offset++] = msg.buttonMask;
     
     // X position
-    U16 x_pos = to_network_u16(msg.xPosition);
+    U16 x_pos = toNetworkU16(msg.xPosition);
     std::memcpy(&buffer[offset], &x_pos, sizeof(U16));
     offset += sizeof(U16);
     
     // Y position
-    U16 y_pos = to_network_u16(msg.yPosition);
+    U16 y_pos = toNetworkU16(msg.yPosition);
     std::memcpy(&buffer[offset], &y_pos, sizeof(U16));
     offset += sizeof(U16);
     
@@ -180,7 +180,7 @@ std::vector<U8> serialize(const ClientCutTextMsg& msg) {
     buffer[offset++] = 0;
     
     // Text length
-    U32 length = to_network_u32(static_cast<U32>(msg.text.length()));
+    U32 length = toNetworkU32(static_cast<U32>(msg.text.length()));
     std::memcpy(&buffer[offset], &length, sizeof(U32));
     offset += sizeof(U32);
     

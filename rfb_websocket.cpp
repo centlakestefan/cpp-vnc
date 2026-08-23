@@ -1,6 +1,7 @@
 #include "rfb_websocket.hpp"
 #include "rfb_platform_impl.hpp"
 #include <cerrno>
+#include <cctype>
 #include <cstring>
 #include <random>
 #include <sstream>
@@ -13,6 +14,10 @@
 #include <openssl/buffer.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/x509.h>
+#ifdef _WIN32
+#include <wincrypt.h>
+#endif
 
 namespace rfb {
 
@@ -35,6 +40,43 @@ static std::string base64_encode(const U8* data, size_t size) {
     return result;
 }
 
+// Case-insensitive search for an HTTP header line in a raw message (the header
+// name is matched ignoring case per RFC 7230), then checks that the trimmed
+// header value equals `expected_value` exactly (values are case-sensitive).
+// Returns true if the header is present with a matching value.
+static bool responseHasHeader(const std::string& message, const std::string name_lower, const std::string& expected_value) {
+    std::string message_lower;
+    message_lower.resize(message.size());
+    for (size_t i = 0; i < message.size(); ++i) {
+        message_lower[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(message[i])));
+    }
+
+    size_t pos = 0;
+    while ((pos = message_lower.find(name_lower, pos)) != std::string::npos) {
+        size_t value_start = pos + name_lower.size(); // position just past ':'
+        while (value_start < message.size() &&
+               (message[value_start] == ' ' || message[value_start] == '\t')) {
+            value_start++;
+        }
+        size_t value_end = value_start;
+        while (value_end < message.size() &&
+               message[value_end] != '\r' && message[value_end] != '\n') {
+            value_end++;
+        }
+        // Trim trailing whitespace/CR from the value.
+        while (value_end > value_start &&
+               (message[value_end - 1] == ' ' || message[value_end - 1] == '\t' ||
+                message[value_end - 1] == '\r')) {
+            value_end--;
+        }
+        if (message.compare(value_start, value_end - value_start, expected_value) == 0) {
+            return true;
+        }
+        pos = value_start; // continue searching past this occurrence
+    }
+    return false;
+}
+
 WebSocketTransport::WebSocketTransport()
     : m_socketFd(kInvalidSocket), 
       m_state(WebSocketState::Disconnected), 
@@ -49,6 +91,7 @@ WebSocketTransport::WebSocketTransport()
       m_tlsVerify(true),
       m_certPath(""),
       m_keyPath(""),
+      m_caFile(""),
       m_sslCtx(nullptr),
       m_ssl(nullptr),
       m_ownsSslCtx(false) {
@@ -68,6 +111,7 @@ WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr
       m_tlsVerify(true),
       m_certPath(""),
       m_keyPath(""),
+      m_caFile(""),
       m_sslCtx(nullptr),
       m_ssl(nullptr),
       m_ownsSslCtx(false) {
@@ -87,6 +131,7 @@ WebSocketTransport::WebSocketTransport(socket_t fd, const std::string& peer_addr
       m_tlsVerify(true),
       m_certPath(""),
       m_keyPath(""),
+      m_caFile(""),
       m_sslCtx(ssl_ctx),
       m_ssl(ssl),
       m_ownsSslCtx(false) {  // Accepted connections don't own the SSL_CTX
@@ -112,6 +157,7 @@ WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
       m_tlsVerify(other.m_tlsVerify),
       m_certPath(std::move(other.m_certPath)),
       m_keyPath(std::move(other.m_keyPath)),
+      m_caFile(std::move(other.m_caFile)),
       m_sslCtx(other.m_sslCtx),
       m_ssl(other.m_ssl),
       m_ownsSslCtx(other.m_ownsSslCtx) {
@@ -142,6 +188,7 @@ WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) no
         m_tlsVerify = other.m_tlsVerify;
         m_certPath = std::move(other.m_certPath);
         m_keyPath = std::move(other.m_keyPath);
+        m_caFile = std::move(other.m_caFile);
         m_sslCtx = other.m_sslCtx;
         m_ssl = other.m_ssl;
         m_ownsSslCtx = other.m_ownsSslCtx;
@@ -312,6 +359,9 @@ std::unique_ptr<Transport> WebSocketTransport::accept() {
 
     socket_t client_fd = ::accept(m_socketFd, reinterpret_cast<struct sockaddr*>(&client_addr), &client_len);
     if (client_fd == kInvalidSocket) {
+        if (!m_blocking && (is_ewouldblock() || is_eintr())) {
+            return nullptr;  // nothing pending; not an error on a non-blocking listener
+        }
         throw WebSocketException("Failed to accept connection: " + std::string(get_error_string()));
     }
 
@@ -403,15 +453,9 @@ std::string WebSocketTransport::peerAddress() const {
 void WebSocketTransport::setBlocking(bool blocking) {
     throwIfNotConnected();
 
-#ifdef _WIN32
-    if (platform_ioctlsocket(m_socketFd, blocking) != 0) {
+    if (platform_set_blocking(m_socketFd, blocking) != 0) {
         throw WebSocketException("Failed to set socket blocking mode: " + std::string(get_error_string()));
     }
-#else
-    if (platform_fcntl_setfl(m_socketFd, blocking) < 0) {
-        throw WebSocketException("Failed to set socket flags: " + std::string(get_error_string()));
-    }
-#endif
 
     m_blocking = blocking;
 }
@@ -583,6 +627,20 @@ std::string WebSocketTransport::computeWebsocketAccept(const std::string& key) {
 
 void WebSocketTransport::parseUrl(const std::string& url, std::string& host, U16& port, std::string& path) {
     // Parse URL in format: [ws://|wss://]host[:port][/path]
+    //
+    // Everything after the host goes into the request line of the HTTP
+    // upgrade verbatim, so a stray newline or space (a sprintf'd newline, a
+    // pasted trailing blank) would silently produce a malformed request.
+    // Refuse rather than guess.
+    for (char c : url) {
+        const unsigned char uc = static_cast<unsigned char>(c);
+        if (uc <= 0x20 || uc == 0x7F) {
+            throw WebSocketException("Invalid URL: contains whitespace or control characters");
+        }
+    }
+    if (url.empty()) {
+        throw WebSocketException("Invalid URL: empty");
+    }
     size_t pos = 0;
     
     // Skip protocol if present
@@ -660,6 +718,37 @@ void WebSocketTransport::setTLSVerify(bool verify) {
     m_tlsVerify = verify;
 }
 
+void WebSocketTransport::setTLSCAFile(const std::string& pem_path) {
+    if (m_state != WebSocketState::Disconnected) {
+        throw WebSocketException("Cannot change TLS CA file while connected");
+    }
+    m_caFile = pem_path;
+}
+
+// Imports the OS trust store into the context. On Windows that is the ROOT
+// system store via CryptoAPI; elsewhere the default paths already cover it.
+static void loadPlatformCertificates(SSL_CTX* ctx) {
+#ifdef _WIN32
+    HCERTSTORE store = CertOpenSystemStoreA(0, "ROOT");
+    if (store == nullptr) {
+        return;
+    }
+    X509_STORE* x509_store = SSL_CTX_get_cert_store(ctx);
+    PCCERT_CONTEXT cert = nullptr;
+    while ((cert = CertEnumCertificatesInStore(store, cert)) != nullptr) {
+        const unsigned char* der = cert->pbCertEncoded;
+        X509* x509 = d2i_X509(nullptr, &der, static_cast<long>(cert->cbCertEncoded));
+        if (x509 != nullptr) {
+            X509_STORE_add_cert(x509_store, x509);  // duplicates are ignored
+            X509_free(x509);
+        }
+    }
+    CertCloseStore(store, 0);
+#else
+    (void)ctx;
+#endif
+}
+
 void WebSocketTransport::initTLS() {
     // Create SSL context
     const SSL_METHOD* method;
@@ -707,7 +796,21 @@ void WebSocketTransport::initTLS() {
         // Client mode: set verification mode
         if (m_tlsVerify) {
             SSL_CTX_set_verify(m_sslCtx, SSL_VERIFY_PEER, nullptr);
+            // OpenSSL's compiled-in default paths are usually empty on
+            // Windows (nothing installs /usr/local/ssl/certs there), so
+            // the system store is imported as well; without it every
+            // verified connection would fail with "unable to get local
+            // issuer certificate".
             SSL_CTX_set_default_verify_paths(m_sslCtx);
+            loadPlatformCertificates(m_sslCtx);
+            if (!m_caFile.empty()) {
+                if (SSL_CTX_load_verify_locations(m_sslCtx, m_caFile.c_str(), nullptr) <= 0) {
+                    SSL_CTX_free(m_sslCtx);
+                    m_sslCtx = nullptr;
+                    m_ownsSslCtx = false;
+                    throw WebSocketException("Failed to load CA file: " + m_caFile);
+                }
+            }
         } else {
             SSL_CTX_set_verify(m_sslCtx, SSL_VERIFY_NONE, nullptr);
         }
@@ -741,6 +844,11 @@ void WebSocketTransport::performTLSHandshake() {
     // Set SNI hostname for TLS (required by many servers)
     if (!m_host.empty()) {
         SSL_set_tlsext_host_name(m_ssl, m_host.c_str());
+        // Chain validation alone accepts any certificate the CA signed;
+        // the name check is what ties it to the host we dialled.
+        if (m_tlsVerify) {
+            SSL_set1_host(m_ssl, m_host.c_str());
+        }
     }
     
     // Perform TLS handshake
@@ -748,9 +856,18 @@ void WebSocketTransport::performTLSHandshake() {
         unsigned long err = ERR_get_error();
         char err_buf[256];
         ERR_error_string_n(err, err_buf, sizeof(err_buf));
+        std::string detail(err_buf);
+        // The OpenSSL error string for a failed verification is just
+        // "certificate verify failed"; the verify result says why, which
+        // is what someone deciding whether to pass a CA file needs.
+        const long verify = SSL_get_verify_result(m_ssl);
+        if (verify != X509_V_OK) {
+            detail += " (" + std::string(X509_verify_cert_error_string(verify)) +
+                      "; pass a CA file with setTLSCAFile(), or disable verification with setTLSVerify(false) for a trusted lab host)";
+        }
         SSL_free(m_ssl);
         m_ssl = nullptr;
-        throw WebSocketException("TLS handshake failed: " + std::string(err_buf));
+        throw WebSocketException("TLS handshake failed: " + detail);
     }
 }
 
@@ -775,6 +892,12 @@ void WebSocketTransport::performClientHandshake() {
     request << "Connection: Upgrade\r\n";
     request << "Sec-WebSocket-Key: " << ws_key << "\r\n";
     request << "Sec-WebSocket-Version: 13\r\n";
+    // RFB over WebSocket is always a binary stream, and servers that
+    // negotiate subprotocols reject
+    // the upgrade without this. VMware WebMKS in particular closes the
+    // connection with zero bytes, which surfaces here as an opaque
+    // "Failed to receive TLS data" from the first read.
+    request << "Sec-WebSocket-Protocol: binary\r\n";
     request << "\r\n";
     
     std::string request_str = request.str();
@@ -814,12 +937,23 @@ void WebSocketTransport::performClientHandshake() {
         throw WebSocketException("Server did not accept WebSocket upgrade");
     }
     
-    // Verify Sec-WebSocket-Accept
+    // Verify Sec-WebSocket-Accept.
+    // Note: match the header NAME case-insensitively and trim whitespace around
+    // the value -- some servers (e.g. the websockify-based WebMKS frontend on
+    // VCSA 8.0) spell the header "Sec-Websocket-Accept" (lowercase 's'), which
+    // broke the old case-sensitive substring match even though the handshake
+    // value itself was correct. The VALUE must still match exactly per RFC 6455.
     std::string expected_accept = computeWebsocketAccept(ws_key);
-    std::string accept_header = "Sec-WebSocket-Accept: " + expected_accept;
-    
-    if (response.find(accept_header) == std::string::npos) {
-        throw WebSocketException("Invalid Sec-WebSocket-Accept header");
+    if (!responseHasHeader(response, "sec-websocket-accept:", expected_accept)) {
+        // Include a truncated raw response to make server-side quirks visible.
+        std::string dump = response.substr(0, 512);
+        // Replace control chars so the log stays readable.
+        for (char& c : dump) {
+            if (static_cast<unsigned char>(c) < 0x20) c = '.';
+        }
+        throw WebSocketException(
+            "Invalid Sec-WebSocket-Accept header (expected: " + expected_accept +
+            "; server response: " + dump + ")");
     }
 }
 
@@ -1084,7 +1218,15 @@ bool WebSocketTransport::socketHasData(int timeout_ms) const {
         throw WebSocketException("Failed to poll socket: " + std::string(get_error_string()));
     }
 
-    return result > 0 && (pfd.revents & POLLIN);
+    // POLLHUP and POLLERR as well as POLLIN; see the same call in
+    // TCPTransport::hasDataAvailable for why.
+    //
+    // It matters at least as much here. A console that ends politely sends a
+    // Close frame, which is ordinary readable data and was always noticed —
+    // but a console that is reset mid-session sends nothing, and that is the
+    // failure actually being chased. Without this, the reset is invisible until
+    // the next pointer or key event fails to send.
+    return result > 0 && (pfd.revents & (POLLIN | POLLHUP | POLLERR));
 }
 
 }

@@ -11,19 +11,19 @@ TEST(RectangleTest, HeaderSize) {
 
 TEST(RectangleTest, Initialization) {
     Rectangle rect;
-    rect.x_position = 10;
-    rect.y_position = 20;
+    rect.xPosition = 10;
+    rect.yPosition = 20;
     rect.width = 100;
     rect.height = 200;
-    rect.encoding_type = 0; // Raw
-    rect.pixel_data = {1, 2, 3, 4};
+    rect.encodingType = 0; // Raw
+    rect.pixelData = {1, 2, 3, 4};
     
-    EXPECT_EQ(rect.x_position, 10);
-    EXPECT_EQ(rect.y_position, 20);
+    EXPECT_EQ(rect.xPosition, 10);
+    EXPECT_EQ(rect.yPosition, 20);
     EXPECT_EQ(rect.width, 100);
     EXPECT_EQ(rect.height, 200);
-    EXPECT_EQ(rect.encoding_type, 0);
-    EXPECT_EQ(rect.pixel_data.size(), 4);
+    EXPECT_EQ(rect.encodingType, 0);
+    EXPECT_EQ(rect.pixelData.size(), 4);
 }
 
 // Test FramebufferUpdate message
@@ -43,20 +43,20 @@ TEST(FramebufferUpdateMsgTest, SizeCalculationWithRectangles) {
     FramebufferUpdateMsg msg;
     
     Rectangle rect1;
-    rect1.x_position = 0;
-    rect1.y_position = 0;
+    rect1.xPosition = 0;
+    rect1.yPosition = 0;
     rect1.width = 10;
     rect1.height = 10;
-    rect1.encoding_type = 0;
-    rect1.pixel_data = std::vector<U8>(100, 0xFF); // 100 bytes
+    rect1.encodingType = 0;
+    rect1.pixelData = std::vector<U8>(100, 0xFF); // 100 bytes
     
     Rectangle rect2;
-    rect2.x_position = 10;
-    rect2.y_position = 10;
+    rect2.xPosition = 10;
+    rect2.yPosition = 10;
     rect2.width = 20;
     rect2.height = 20;
-    rect2.encoding_type = 1;
-    rect2.pixel_data = std::vector<U8>(4, 0x00); // 4 bytes for CopyRect
+    rect2.encodingType = 1;
+    rect2.pixelData = std::vector<U8>(4, 0x00); // 4 bytes for CopyRect
     
     msg.rectangles.push_back(rect1);
     msg.rectangles.push_back(rect2);
@@ -77,19 +77,19 @@ TEST(FramebufferUpdateMsgTest, SerializationEmpty) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 0); // Rectangle count
+    EXPECT_EQ(buf.readU16(), 0); // Rectangle count
 }
 
 TEST(FramebufferUpdateMsgTest, SerializationSingleRectangle) {
     FramebufferUpdateMsg msg;
     
     Rectangle rect;
-    rect.x_position = 50;
-    rect.y_position = 100;
+    rect.xPosition = 50;
+    rect.yPosition = 100;
     rect.width = 200;
     rect.height = 150;
-    rect.encoding_type = 0; // Raw
-    rect.pixel_data = {0x01, 0x02, 0x03, 0x04};
+    rect.encodingType = 0; // Raw
+    rect.pixelData = {0x01, 0x02, 0x03, 0x04};
     
     msg.rectangles.push_back(rect);
     
@@ -101,48 +101,48 @@ TEST(FramebufferUpdateMsgTest, SerializationSingleRectangle) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 1); // Rectangle count
+    EXPECT_EQ(buf.readU16(), 1); // Rectangle count
     
     // Verify rectangle header
-    EXPECT_EQ(buf.read_u16(), 50);  // x_position
-    EXPECT_EQ(buf.read_u16(), 100); // y_position
-    EXPECT_EQ(buf.read_u16(), 200); // width
-    EXPECT_EQ(buf.read_u16(), 150); // height
-    EXPECT_EQ(buf.read_s32(), 0);   // encoding_type
+    EXPECT_EQ(buf.readU16(), 50);  // x_position
+    EXPECT_EQ(buf.readU16(), 100); // y_position
+    EXPECT_EQ(buf.readU16(), 200); // width
+    EXPECT_EQ(buf.readU16(), 150); // height
+    EXPECT_EQ(buf.readS32(), 0);   // encoding_type
     
     // Verify pixel data
-    EXPECT_EQ(buf.read_u8(), 0x01);
-    EXPECT_EQ(buf.read_u8(), 0x02);
-    EXPECT_EQ(buf.read_u8(), 0x03);
-    EXPECT_EQ(buf.read_u8(), 0x04);
+    EXPECT_EQ(buf.readU8(), 0x01);
+    EXPECT_EQ(buf.readU8(), 0x02);
+    EXPECT_EQ(buf.readU8(), 0x03);
+    EXPECT_EQ(buf.readU8(), 0x04);
 }
 
 TEST(FramebufferUpdateMsgTest, SerializationMultipleRectangles) {
     FramebufferUpdateMsg msg;
     
     Rectangle rect1;
-    rect1.x_position = 0;
-    rect1.y_position = 0;
+    rect1.xPosition = 0;
+    rect1.yPosition = 0;
     rect1.width = 10;
     rect1.height = 10;
-    rect1.encoding_type = 0;
-    rect1.pixel_data = {0xAA};
+    rect1.encodingType = 0;
+    rect1.pixelData = {0xAA};
     
     Rectangle rect2;
-    rect2.x_position = 10;
-    rect2.y_position = 10;
+    rect2.xPosition = 10;
+    rect2.yPosition = 10;
     rect2.width = 20;
     rect2.height = 20;
-    rect2.encoding_type = 1;
-    rect2.pixel_data = {0xBB};
+    rect2.encodingType = 1;
+    rect2.pixelData = {0xBB};
     
     Rectangle rect3;
-    rect3.x_position = 30;
-    rect3.y_position = 30;
+    rect3.xPosition = 30;
+    rect3.yPosition = 30;
     rect3.width = 5;
     rect3.height = 5;
-    rect3.encoding_type = 2;
-    rect3.pixel_data = {0xCC};
+    rect3.encodingType = 2;
+    rect3.pixelData = {0xCC};
     
     msg.rectangles.push_back(rect1);
     msg.rectangles.push_back(rect2);
@@ -155,31 +155,31 @@ TEST(FramebufferUpdateMsgTest, SerializationMultipleRectangles) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 3); // Rectangle count
+    EXPECT_EQ(buf.readU16(), 3); // Rectangle count
     
     // Verify first rectangle
-    EXPECT_EQ(buf.read_u16(), 0);
-    EXPECT_EQ(buf.read_u16(), 0);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_s32(), 0);
-    EXPECT_EQ(buf.read_u8(), 0xAA);
+    EXPECT_EQ(buf.readU16(), 0);
+    EXPECT_EQ(buf.readU16(), 0);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readS32(), 0);
+    EXPECT_EQ(buf.readU8(), 0xAA);
     
     // Verify second rectangle
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 20);
-    EXPECT_EQ(buf.read_u16(), 20);
-    EXPECT_EQ(buf.read_s32(), 1);
-    EXPECT_EQ(buf.read_u8(), 0xBB);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 20);
+    EXPECT_EQ(buf.readU16(), 20);
+    EXPECT_EQ(buf.readS32(), 1);
+    EXPECT_EQ(buf.readU8(), 0xBB);
     
     // Verify third rectangle
-    EXPECT_EQ(buf.read_u16(), 30);
-    EXPECT_EQ(buf.read_u16(), 30);
-    EXPECT_EQ(buf.read_u16(), 5);
-    EXPECT_EQ(buf.read_u16(), 5);
-    EXPECT_EQ(buf.read_s32(), 2);
-    EXPECT_EQ(buf.read_u8(), 0xCC);
+    EXPECT_EQ(buf.readU16(), 30);
+    EXPECT_EQ(buf.readU16(), 30);
+    EXPECT_EQ(buf.readU16(), 5);
+    EXPECT_EQ(buf.readU16(), 5);
+    EXPECT_EQ(buf.readS32(), 2);
+    EXPECT_EQ(buf.readU8(), 0xCC);
 }
 
 // Test RGBColor structure
@@ -205,7 +205,7 @@ TEST(SetColorMapEntriesMsgTest, Constants) {
 
 TEST(SetColorMapEntriesMsgTest, SizeCalculation) {
     SetColorMapEntriesMsg msg;
-    msg.first_color = 0;
+    msg.firstColor = 0;
     
     RGBColor color1 = {0xFFFF, 0x0000, 0x0000};
     RGBColor color2 = {0x0000, 0xFFFF, 0x0000};
@@ -221,7 +221,7 @@ TEST(SetColorMapEntriesMsgTest, SizeCalculation) {
 
 TEST(SetColorMapEntriesMsgTest, SerializationEmpty) {
     SetColorMapEntriesMsg msg;
-    msg.first_color = 10;
+    msg.firstColor = 10;
     
     std::vector<U8> data = serialize(msg);
     
@@ -231,13 +231,13 @@ TEST(SetColorMapEntriesMsgTest, SerializationEmpty) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 10); // first_color
-    EXPECT_EQ(buf.read_u16(), 0);  // count
+    EXPECT_EQ(buf.readU16(), 10); // first_color
+    EXPECT_EQ(buf.readU16(), 0);  // count
 }
 
 TEST(SetColorMapEntriesMsgTest, SerializationWithColors) {
     SetColorMapEntriesMsg msg;
-    msg.first_color = 5;
+    msg.firstColor = 5;
     
     RGBColor red = {0xFFFF, 0x0000, 0x0000};
     RGBColor green = {0x0000, 0xFFFF, 0x0000};
@@ -255,23 +255,23 @@ TEST(SetColorMapEntriesMsgTest, SerializationWithColors) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 5); // first_color
-    EXPECT_EQ(buf.read_u16(), 3); // count
+    EXPECT_EQ(buf.readU16(), 5); // first_color
+    EXPECT_EQ(buf.readU16(), 3); // count
     
     // Verify red color
-    EXPECT_EQ(buf.read_u16(), 0xFFFF);
-    EXPECT_EQ(buf.read_u16(), 0x0000);
-    EXPECT_EQ(buf.read_u16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0xFFFF);
+    EXPECT_EQ(buf.readU16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0x0000);
     
     // Verify green color
-    EXPECT_EQ(buf.read_u16(), 0x0000);
-    EXPECT_EQ(buf.read_u16(), 0xFFFF);
-    EXPECT_EQ(buf.read_u16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0xFFFF);
+    EXPECT_EQ(buf.readU16(), 0x0000);
     
     // Verify blue color
-    EXPECT_EQ(buf.read_u16(), 0x0000);
-    EXPECT_EQ(buf.read_u16(), 0x0000);
-    EXPECT_EQ(buf.read_u16(), 0xFFFF);
+    EXPECT_EQ(buf.readU16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0x0000);
+    EXPECT_EQ(buf.readU16(), 0xFFFF);
 }
 
 // Test Bell message
@@ -314,7 +314,7 @@ TEST(ServerCutTextMsgTest, SerializationEmpty) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 0); // Length should be 0
+    EXPECT_EQ(buf.readU32(), 0); // Length should be 0
 }
 
 TEST(ServerCutTextMsgTest, SerializationWithText) {
@@ -329,10 +329,10 @@ TEST(ServerCutTextMsgTest, SerializationWithText) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 24); // Length
+    EXPECT_EQ(buf.readU32(), 24); // Length
     
     // Verify text content
-    std::vector<U8> text_bytes = buf.read_bytes(24);
+    std::vector<U8> text_bytes = buf.readBytes(24);
     std::string text(text_bytes.begin(), text_bytes.end());
     EXPECT_EQ(text, "Server clipboard content");
 }
@@ -348,7 +348,7 @@ TEST(ServerCutTextMsgTest, SerializationLongText) {
     
     Buffer buf(data);
     buf.skip(4); // Skip type and padding
-    EXPECT_EQ(buf.read_u32(), 2000); // Length
+    EXPECT_EQ(buf.readU32(), 2000); // Length
 }
 
 // Integration tests
@@ -357,21 +357,21 @@ TEST(ServerMessagesIntegrationTest, FramebufferUpdateWithDifferentEncodings) {
     
     // Raw encoding rectangle
     Rectangle raw_rect;
-    raw_rect.x_position = 0;
-    raw_rect.y_position = 0;
+    raw_rect.xPosition = 0;
+    raw_rect.yPosition = 0;
     raw_rect.width = 10;
     raw_rect.height = 10;
-    raw_rect.encoding_type = 0;
-    raw_rect.pixel_data = std::vector<U8>(400, 0xFF); // 10*10*4 bytes for RGB32
+    raw_rect.encodingType = 0;
+    raw_rect.pixelData = std::vector<U8>(400, 0xFF); // 10*10*4 bytes for RGB32
     
     // CopyRect encoding rectangle
     Rectangle copyrect;
-    copyrect.x_position = 10;
-    copyrect.y_position = 10;
+    copyrect.xPosition = 10;
+    copyrect.yPosition = 10;
     copyrect.width = 20;
     copyrect.height = 20;
-    copyrect.encoding_type = 1;
-    copyrect.pixel_data = {0x00, 0x05, 0x00, 0x0A}; // src_x=5, src_y=10
+    copyrect.encodingType = 1;
+    copyrect.pixelData = {0x00, 0x05, 0x00, 0x0A}; // src_x=5, src_y=10
     
     msg.rectangles.push_back(raw_rect);
     msg.rectangles.push_back(copyrect);
@@ -379,24 +379,24 @@ TEST(ServerMessagesIntegrationTest, FramebufferUpdateWithDifferentEncodings) {
     std::vector<U8> data = serialize(msg);
     
     Buffer buf(data);
-    EXPECT_EQ(buf.read_u8(), 0); // Message type
+    EXPECT_EQ(buf.readU8(), 0); // Message type
     buf.skip(1); // Padding
-    EXPECT_EQ(buf.read_u16(), 2); // Rectangle count
+    EXPECT_EQ(buf.readU16(), 2); // Rectangle count
     
     // First rectangle (Raw)
-    EXPECT_EQ(buf.read_u16(), 0);
-    EXPECT_EQ(buf.read_u16(), 0);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_s32(), 0);
+    EXPECT_EQ(buf.readU16(), 0);
+    EXPECT_EQ(buf.readU16(), 0);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readS32(), 0);
     buf.skip(400); // Skip pixel data
     
     // Second rectangle (CopyRect)
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 10);
-    EXPECT_EQ(buf.read_u16(), 20);
-    EXPECT_EQ(buf.read_u16(), 20);
-    EXPECT_EQ(buf.read_s32(), 1);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 10);
+    EXPECT_EQ(buf.readU16(), 20);
+    EXPECT_EQ(buf.readU16(), 20);
+    EXPECT_EQ(buf.readS32(), 1);
 }
 
 TEST(ServerMessagesIntegrationTest, MessageSequence) {
@@ -405,12 +405,12 @@ TEST(ServerMessagesIntegrationTest, MessageSequence) {
     // FramebufferUpdate
     FramebufferUpdateMsg msg1;
     Rectangle rect;
-    rect.x_position = 0;
-    rect.y_position = 0;
+    rect.xPosition = 0;
+    rect.yPosition = 0;
     rect.width = 1;
     rect.height = 1;
-    rect.encoding_type = 0;
-    rect.pixel_data = {0x12, 0x34, 0x56, 0x78};
+    rect.encodingType = 0;
+    rect.pixelData = {0x12, 0x34, 0x56, 0x78};
     msg1.rectangles.push_back(rect);
     std::vector<U8> data1 = serialize(msg1);
     all_data.insert(all_data.end(), data1.begin(), data1.end());
@@ -439,21 +439,21 @@ TEST(ServerMessagesIntegrationTest, PseudoEncodingRectangles) {
     
     // Cursor pseudo-encoding (encoding type -239)
     Rectangle cursor_rect;
-    cursor_rect.x_position = 0;
-    cursor_rect.y_position = 0;
+    cursor_rect.xPosition = 0;
+    cursor_rect.yPosition = 0;
     cursor_rect.width = 16;
     cursor_rect.height = 16;
-    cursor_rect.encoding_type = -239;
-    cursor_rect.pixel_data = std::vector<U8>(128, 0x00); // Cursor data
+    cursor_rect.encodingType = -239;
+    cursor_rect.pixelData = std::vector<U8>(128, 0x00); // Cursor data
     
     // DesktopSize pseudo-encoding (encoding type -223)
     Rectangle desktop_rect;
-    desktop_rect.x_position = 0;
-    desktop_rect.y_position = 0;
+    desktop_rect.xPosition = 0;
+    desktop_rect.yPosition = 0;
     desktop_rect.width = 1024;
     desktop_rect.height = 768;
-    desktop_rect.encoding_type = -223;
-    desktop_rect.pixel_data = {}; // No pixel data for DesktopSize
+    desktop_rect.encodingType = -223;
+    desktop_rect.pixelData = {}; // No pixel data for DesktopSize
     
     msg.rectangles.push_back(cursor_rect);
     msg.rectangles.push_back(desktop_rect);
@@ -462,17 +462,17 @@ TEST(ServerMessagesIntegrationTest, PseudoEncodingRectangles) {
     
     Buffer buf(data);
     buf.skip(2); // Skip type and padding
-    EXPECT_EQ(buf.read_u16(), 2); // Rectangle count
+    EXPECT_EQ(buf.readU16(), 2); // Rectangle count
     
     // Cursor rectangle
     buf.skip(8); // Skip position and size
-    EXPECT_EQ(buf.read_s32(), -239); // Cursor pseudo-encoding
+    EXPECT_EQ(buf.readS32(), -239); // Cursor pseudo-encoding
     
     buf.skip(128); // Skip cursor data
     
     // Desktop size rectangle
     buf.skip(4); // Skip position
-    EXPECT_EQ(buf.read_u16(), 1024); // New width
-    EXPECT_EQ(buf.read_u16(), 768);  // New height
-    EXPECT_EQ(buf.read_s32(), -223); // DesktopSize pseudo-encoding
+    EXPECT_EQ(buf.readU16(), 1024); // New width
+    EXPECT_EQ(buf.readU16(), 768);  // New height
+    EXPECT_EQ(buf.readS32(), -223); // DesktopSize pseudo-encoding
 }

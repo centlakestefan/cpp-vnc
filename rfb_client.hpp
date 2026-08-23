@@ -6,6 +6,7 @@
 #include "rfb_security.hpp"
 #include "rfb_messages.hpp"
 #include "rfb_server_messages.hpp"
+#include "rfb_framebuffer.hpp"
 #include <string>
 #include <memory>
 #include <functional>
@@ -19,8 +20,14 @@ namespace rfb {
 
 // Event callbacks for client
 struct ClientCallbacks {
-    // Called when framebuffer update is received
+    // Called when a framebuffer update is received. By the time this runs
+    // the rectangles have already been applied to Client::framebuffer(), so
+    // a handler that only wants the composite can ignore the message.
     std::function<void(const FramebufferUpdateMsg&)> onFramebufferUpdate;
+
+    // Called when the server resizes the desktop (DesktopSize pseudo-encoding).
+    // The framebuffer has already been resized.
+    std::function<void(U16 width, U16 height)> onDesktopResize;
     
     // Called when color map entries are set
     std::function<void(const SetColorMapEntriesMsg&)> onColorMapEntries;
@@ -62,10 +69,32 @@ public:
     // Set event callbacks
     void setCallbacks(const ClientCallbacks& callbacks);
     
-    // Get server information
+    // Get server information. pixelFormat reflects the format currently in
+    // effect, i.e. the server's until setPixelFormat() replaces it.
     const ServerInit& serverInfo() const { return m_serverInit; }
+
+    // The composite screen. The RFB protocol streams rectangles, not frames;
+    // the client applies every rectangle it decodes (including CopyRect and
+    // DesktopSize) here so the whole screen is available at any moment.
+    // Pixels are in serverInfo().pixelFormat; sized on connect.
+    const Framebuffer& framebuffer() const { return m_framebuffer; }
+    // Mutable access, mainly for clearDirtyRegions(): every applied
+    // rectangle is recorded as a dirty region and the set only shrinks when
+    // the consumer clears it, so a long-running session that never looks at
+    // dirty regions should clear them in onFramebufferUpdate.
+    Framebuffer& framebuffer() { return m_framebuffer; }
+
+    // Number of framebuffer updates applied since connect.
+    U64 updateCount() const { return m_updateCount; }
+
+    // TLS policy, forwarded to the transport (no-op for plain TCP). Must be
+    // called before connect(). Certificates are verified by default.
+    void setTLSVerify(bool verify);
+    void setTLSCAFile(const std::string& pem_path);
     
-    // Send client-to-server messages
+    // Send client-to-server messages.
+    // setPixelFormat also switches the decoder and framebuffer to the new
+    // format; the server applies it to every subsequent update.
     void setPixelFormat(const PixelFormat& format);
     void setEncodings(const std::vector<S32>& encodings);
     void requestFramebufferUpdate(U16 x, U16 y, U16 width, U16 height, bool incremental);
@@ -88,6 +117,8 @@ private:
     std::unique_ptr<Transport> m_connection;
     ClientCallbacks m_callbacks;
     ServerInit m_serverInit;
+    Framebuffer m_framebuffer;
+    U64 m_updateCount;
     bool m_connected;
 
     // ZRLE decompression stream (persistent across rectangles)
@@ -103,6 +134,7 @@ private:
 
     // Message parsing
     void parseFramebufferUpdate();
+    void applyRectangle(const Rectangle& rect);
     void parseSetColorMapEntries();
     void parseBell();
     void parseServerCutText();
