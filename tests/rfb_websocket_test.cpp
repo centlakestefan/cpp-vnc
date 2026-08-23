@@ -230,3 +230,30 @@ TEST(WebSocketTransportTest, HandshakeReportsZeroByteClose) {
     EXPECT_THROW(t.connect("ws://127.0.0.1:" + std::to_string(port) + "/", 0), WebSocketException);
     EXPECT_FALSE(t.isConnected());
 }
+
+TEST(WebSocketTransportTest, HandshakeCarriesExtraHeaders) {
+    // Proxmox rejects the upgrade without its auth cookie; the transport
+    // has to let a caller add such headers.
+    const U16 port = g_wsPort++;
+    FakeWsServer server(port, [](const std::string& req) {
+        return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Accept: " + wsAccept(headerValue(req, "Sec-WebSocket-Key")) + "\r\n\r\n";
+    });
+    WebSocketTransport t;
+    t.setExtraHeaders({"Cookie: PVEAuthCookie=PVE%3Aroot%40pam%3A0123", "Authorization: PVEAPIToken=u@pve!id=x"});
+    t.connect("ws://127.0.0.1:" + std::to_string(port) + "/api2/json/nodes/n/qemu/100/vncwebsocket?port=5900&vncticket=T", 0);
+    t.close();
+    const std::string req = server.request();
+    EXPECT_NE(req.find("\r\nCookie: PVEAuthCookie=PVE%3Aroot%40pam%3A0123\r\n"), std::string::npos) << req;
+    EXPECT_NE(req.find("\r\nAuthorization: PVEAPIToken=u@pve!id=x\r\n"), std::string::npos) << req;
+    EXPECT_NE(req.find("GET /api2/json/nodes/n/qemu/100/vncwebsocket?port=5900&vncticket=T HTTP/1.1\r\n"), std::string::npos) << req;
+    // Headers must come before the blank line that ends the request.
+    EXPECT_LT(req.find("Cookie:"), req.find("\r\n\r\n"));
+}
+
+TEST(WebSocketTransportTest, ExtraHeadersAreValidated) {
+    WebSocketTransport t;
+    EXPECT_THROW(t.setExtraHeaders({"no-colon"}), WebSocketException);
+    EXPECT_THROW(t.setExtraHeaders({"X: injected\r\nY: 1"}), WebSocketException);
+    EXPECT_NO_THROW(t.setExtraHeaders({"X-One: 1", "X-Two: two words"}));
+}

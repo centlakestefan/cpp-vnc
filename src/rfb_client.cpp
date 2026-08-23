@@ -356,6 +356,10 @@ void Client::setTLSCAFile(const std::string& pem_path) {
     m_connection->setTLSCAFile(pem_path);
 }
 
+void Client::setExtraHeaders(const std::vector<std::string>& headers) {
+    m_connection->setExtraHeaders(headers);
+}
+
 void Client::setPixelFormat(const PixelFormat& format) {
     SetPixelFormatMsg msg;
     msg.pixelFormat = format;

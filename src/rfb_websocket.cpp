@@ -158,6 +158,7 @@ WebSocketTransport::WebSocketTransport(WebSocketTransport&& other) noexcept
       m_certPath(std::move(other.m_certPath)),
       m_keyPath(std::move(other.m_keyPath)),
       m_caFile(std::move(other.m_caFile)),
+      m_extraHeaders(std::move(other.m_extraHeaders)),
       m_sslCtx(other.m_sslCtx),
       m_ssl(other.m_ssl),
       m_ownsSslCtx(other.m_ownsSslCtx) {
@@ -189,6 +190,7 @@ WebSocketTransport& WebSocketTransport::operator=(WebSocketTransport&& other) no
         m_certPath = std::move(other.m_certPath);
         m_keyPath = std::move(other.m_keyPath);
         m_caFile = std::move(other.m_caFile);
+        m_extraHeaders = std::move(other.m_extraHeaders);
         m_sslCtx = other.m_sslCtx;
         m_ssl = other.m_ssl;
         m_ownsSslCtx = other.m_ownsSslCtx;
@@ -718,6 +720,23 @@ void WebSocketTransport::setTLSVerify(bool verify) {
     m_tlsVerify = verify;
 }
 
+void WebSocketTransport::setExtraHeaders(const std::vector<std::string>& headers) {
+    if (m_state != WebSocketState::Disconnected) {
+        throw WebSocketException("Cannot change handshake headers while connected");
+    }
+    for (const std::string& h : headers) {
+        if (h.find(':') == std::string::npos) {
+            throw WebSocketException("Invalid header (no ':'): " + h);
+        }
+        for (char c : h) {
+            if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
+                throw WebSocketException("Invalid header: contains control characters");
+            }
+        }
+    }
+    m_extraHeaders = headers;
+}
+
 void WebSocketTransport::setTLSCAFile(const std::string& pem_path) {
     if (m_state != WebSocketState::Disconnected) {
         throw WebSocketException("Cannot change TLS CA file while connected");
@@ -898,6 +917,9 @@ void WebSocketTransport::performClientHandshake() {
     // connection with zero bytes, which surfaces here as an opaque
     // "Failed to receive TLS data" from the first read.
     request << "Sec-WebSocket-Protocol: binary\r\n";
+    for (const std::string& h : m_extraHeaders) {
+        request << h << "\r\n";
+    }
     request << "\r\n";
     
     std::string request_str = request.str();

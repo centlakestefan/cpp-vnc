@@ -91,6 +91,9 @@ public:
     // called before connect(). Certificates are verified by default.
     void setTLSVerify(bool verify);
     void setTLSCAFile(const std::string& pem_path);
+    // Extra HTTP headers for the WebSocket upgrade (e.g. a cookie or
+    // Authorization header a console gateway requires). No-op for TCP.
+    void setExtraHeaders(const std::vector<std::string>& headers);
     
     // Send client-to-server messages.
     // setPixelFormat also switches the decoder and framebuffer to the new

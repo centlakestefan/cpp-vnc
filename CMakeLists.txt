@@ -11,7 +11,7 @@ endif()
 
 option(CPP_VNC_BUILD_TESTS    "Build the gtest suite"                       ON)
 option(CPP_VNC_BUILD_EXAMPLES "Build the example client/server binaries"    ON)
-option(CPP_VNC_BUILD_VMWARE   "Build the VMware WebMKS console helper (needs cpp-httplib + nlohmann_json)" ON)
+option(CPP_VNC_BUILD_CONSOLE  "Build the VMware/Proxmox console helpers (needs cpp-httplib + nlohmann_json)" ON)
 
 # --- Dependencies -----------------------------------------------------------
 # OpenSSL: DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS
@@ -67,7 +67,7 @@ if(NOT ZLIB_FOUND)
     INTERFACE_LINK_LIBRARIES zlibstatic)
 endif()
 
-if(CPP_VNC_BUILD_VMWARE)
+if(CPP_VNC_BUILD_CONSOLE)
   set(JSON_BuildTests OFF CACHE INTERNAL "")
   FetchContent_Declare(nlohmann_json
     GIT_REPOSITORY https://github.com/nlohmann/json.git
@@ -145,15 +145,17 @@ if(WIN32)
 endif()
 cpp_vnc_warnings(rfb)
 
-# --- VMware WebMKS console helper -------------------------------------------
-if(CPP_VNC_BUILD_VMWARE)
-  add_library(rfb_vmware STATIC src/rfb_vmware_console.cpp)
-  add_library(cpp-vnc::rfb_vmware ALIAS rfb_vmware)
-  target_include_directories(rfb_vmware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-  target_link_libraries(rfb_vmware
+# --- Hypervisor console helpers (VMware WebMKS, Proxmox) --------------------
+if(CPP_VNC_BUILD_CONSOLE)
+  add_library(rfb_console STATIC
+    src/rfb_vmware_console.cpp
+    src/rfb_proxmox_console.cpp)
+  add_library(cpp-vnc::rfb_console ALIAS rfb_console)
+  target_include_directories(rfb_console PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(rfb_console
     PRIVATE nlohmann_json::nlohmann_json httplib::httplib OpenSSL::SSL OpenSSL::Crypto)
-  target_compile_definitions(rfb_vmware PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
-  cpp_vnc_warnings(rfb_vmware)
+  target_compile_definitions(rfb_console PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+  cpp_vnc_warnings(rfb_console)
 endif()
 
 # --- Examples ---------------------------------------------------------------
@@ -168,9 +170,9 @@ if(CPP_VNC_BUILD_EXAMPLES)
   add_executable(vnc-smoketest examples/vnc_smoketest.cpp)
   target_link_libraries(vnc-smoketest PRIVATE rfb)
   target_include_directories(vnc-smoketest SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-  if(CPP_VNC_BUILD_VMWARE)
-    target_link_libraries(vnc-smoketest PRIVATE rfb_vmware)
-    target_compile_definitions(vnc-smoketest PRIVATE CPP_VNC_HAVE_VMWARE=1)
+  if(CPP_VNC_BUILD_CONSOLE)
+    target_link_libraries(vnc-smoketest PRIVATE rfb_console)
+    target_compile_definitions(vnc-smoketest PRIVATE CPP_VNC_HAVE_CONSOLE=1)
   endif()
 
   foreach(exe vnc-client vnc-server vnc-smoketest)
@@ -205,4 +207,9 @@ if(CPP_VNC_BUILD_TESTS)
     target_link_libraries(${t} PRIVATE rfb GTest::gtest_main)
     gtest_discover_tests(${t} DISCOVERY_TIMEOUT 60)
   endforeach()
+  if(CPP_VNC_BUILD_CONSOLE)
+    add_executable(rfb_proxmox_console_test tests/rfb_proxmox_console_test.cpp)
+    target_link_libraries(rfb_proxmox_console_test PRIVATE rfb_console GTest::gtest_main)
+    gtest_discover_tests(rfb_proxmox_console_test DISCOVERY_TIMEOUT 60)
+  endif()
 endif()

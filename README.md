@@ -52,7 +52,7 @@ The library supports multiple encoding types for efficient framebuffer transmiss
  - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade (`Sec-WebSocket-Protocol: binary`)
  - TLS/SSL: Secure connections for WebSocket transport (wss://), certificates verified by default
 - **Composite Framebuffer**: the client applies every rectangle (incl. CopyRect, DesktopSize) so the whole screen is always available
-- **VMware Consoles**: acquire a WebMKS ticket from vCenter/ESXi and open the VM console as RFB over wss://
+- **Hypervisor Consoles**: acquire a console ticket from vCenter/ESXi (WebMKS) or Proxmox VE and open the VM console as RFB over wss://
 - **Buffer Management**: Efficient buffer operations with automatic resizing
 - **Thread Safety**: Server supports multiple concurrent client connections
 
@@ -77,7 +77,8 @@ cpp-vnc/
 │   ├── rfb_encoding_manager.[hpp|cpp] # Encoding selection and management
 │   ├── rfb_client.[hpp|cpp]       # VNC client implementation (keeps a composite Framebuffer)
 │   ├── rfb_server.[hpp|cpp]       # VNC server implementation
-│   └── rfb_vmware_console.[hpp|cpp] # VMware WebMKS console ticket acquisition (optional)
+│   ├── rfb_vmware_console.[hpp|cpp] # VMware WebMKS console ticket acquisition (optional)
+│   └── rfb_proxmox_console.[hpp|cpp] # Proxmox VE console ticket acquisition (optional)
 ├── tests/*_test.cpp           # Unit and integration tests (gtest)
 ├── examples/
 │   ├── vnc_client.cpp         # Client example application
@@ -100,7 +101,7 @@ cpp-vnc/
 - **zlib** (`find_package(ZLIB)`): ZRLE
 - Fetched automatically at configure time (FetchContent):
  - **GoogleTest 1.17.0** - tests (`CPP_VNC_BUILD_TESTS`, default ON)
- - **cpp-httplib 0.15.3** and **nlohmann/json 3.11.3** - the VMware console helper only (`CPP_VNC_BUILD_VMWARE`, default ON)
+ - **cpp-httplib 0.15.3** and **nlohmann/json 3.11.3** - the console helpers only (`CPP_VNC_BUILD_CONSOLE`, default ON)
 
 On Windows with Strawberry Perl's MinGW toolchain both OpenSSL and zlib are already on the path; with MSVC use vcpkg or point `OPENSSL_ROOT_DIR` / `ZLIB_ROOT` at an install.
 
@@ -120,14 +121,14 @@ Options:
 | --- | --- | --- |
 | `CPP_VNC_BUILD_TESTS` | ON | Build the gtest suite and register it with CTest |
 | `CPP_VNC_BUILD_EXAMPLES` | ON | Build `vnc-client`, `vnc-server`, `vnc-smoketest` |
-| `CPP_VNC_BUILD_VMWARE` | ON | Build `rfb_vmware` (vSphere API â†’ WebMKS ticket) |
+| `CPP_VNC_BUILD_CONSOLE` | ON | Build `rfb_console` (VMware WebMKS and Proxmox ticket acquisition) |
 
 Targets:
 
 | Target | What it is |
 | --- | --- |
 | `rfb` (`cpp-vnc::rfb`) | The library: client, server, transports, encodings |
-| `rfb_vmware` (`cpp-vnc::rfb_vmware`) | VMware WebMKS console access (`rfb_vmware_console.hpp`) |
+| `rfb_console` (`cpp-vnc::rfb_console`) | Hypervisor console access: `rfb_vmware_console.hpp`, `rfb_proxmox_console.hpp` |
 | `vnc-client` | Example client: connects, dumps updates, saves screenshots |
 | `vnc-server` | Example server with an animated test pattern |
 | `vnc-smoketest` | Connect (TCP, WebSocket or VMware VM console), capture, write a PNG |
@@ -151,6 +152,10 @@ The quickest way to prove the whole stack against a real server - transport, TLS
 export VCENTER_PASSWORD=...
 ./build/vnc-smoketest --vcenter vcsa.example --user administrator@vsphere.local \
     --vm "My VM" --resolution 1280x800 --out screen.png -v
+
+# Proxmox VE VM console (API token, or --user root@pam with $PROXMOX_PASSWORD)
+./build/vnc-smoketest --proxmox pve.example --token 'root@pam!tapto=0f2c...' \
+    --vm "My VM" --ca-file pve-root-ca.pem --out screen.png -v
 
 # Force a single decoder to isolate a rendering question
 ./build/vnc-smoketest --host h --encodings raw
@@ -250,6 +255,29 @@ rfb::vmware::ConsoleTicket ticket = rfb::vmware::acquireConsoleTicket(creds, "My
 rfb::Client client(rfb::TransportType::WEBSOCKET);
 client.connect(ticket.websocketUrl(), 0, "");   // tickets expire in minutes: connect immediately
 ```
+
+### Proxmox VE consoles
+
+`rfb_proxmox_console.hpp` (`rfb::proxmox`) does the same for Proxmox: authenticate with an API token (preferred) or username/password, resolve a guest by name across the cluster, request a `vncproxy` ticket, and hand back the `wss://...vncwebsocket` URL plus the auth header the WebSocket upgrade must carry:
+
+```cpp
+#include "rfb_proxmox_console.hpp"
+
+rfb::proxmox::Credentials creds;
+creds.host = "pve.example";                 // port 8006
+creds.apiToken = "root@pam!tapto=0f2c...";  // or creds.username / creds.password
+creds.caFile = "pve-root-ca.pem";           // /etc/pve/pve-root-ca.pem on the node
+
+rfb::proxmox::VmRef vm = rfb::proxmox::findVm(creds, "My VM");   // or {"pve", 100, /*lxc=*/false}
+rfb::proxmox::ConsoleTicket ticket = rfb::proxmox::acquireConsoleTicket(creds, vm);
+
+rfb::Client client(rfb::TransportType::WEBSOCKET);
+client.setTLSCAFile(creds.caFile);
+client.setExtraHeaders(ticket.upgradeHeaders());          // PVEAuthCookie or Authorization
+client.connect(ticket.websocketUrl(), 0, ticket.rfbPassword());
+```
+
+The RFB layer uses standard VNC Authentication with the `vncproxy` ticket as the password.
 
 ### Basic Server Integration
 

@@ -4,6 +4,7 @@
 #include "rfb_buffer.hpp"
 #include <string>
 #include <memory>
+#include <vector>
 
 namespace rfb {
 
@@ -57,6 +58,13 @@ public:
     // PEM bundle to trust in addition to the platform store, e.g. a private
     // CA that signed an ESXi host's certificate.
     virtual void setTLSCAFile(const std::string& /*pem_path*/) {}
+
+    // Extra HTTP headers for a WebSocket upgrade request, e.g. the
+    // "Cookie: PVEAuthCookie=..." Proxmox requires or an Authorization
+    // header. No-op for transports without an HTTP handshake. Each entry
+    // is one header line without the CRLF; values must not contain
+    // control characters.
+    virtual void setExtraHeaders(const std::vector<std::string>& /*headers*/) {}
 };
 
 // Factory function to create transport instances

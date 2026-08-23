@@ -9,7 +9,8 @@
 
 #include "rfb_client.hpp"
 #include "rfb_pixel_format.hpp"
-#ifdef CPP_VNC_HAVE_VMWARE
+#ifdef CPP_VNC_HAVE_CONSOLE
+#include "rfb_proxmox_console.hpp"
 #include "rfb_vmware_console.hpp"
 #endif
 
@@ -40,13 +41,20 @@ void usage(const char* argv0) {
         << "  --password <pw>     VNC password (default: none)\n\n"
         << "WebSocket:\n"
         << "  --url <ws[s]://..>  Connect to RFB over a WebSocket instead\n\n"
-#ifdef CPP_VNC_HAVE_VMWARE
+#ifdef CPP_VNC_HAVE_CONSOLE
         << "VMware console (WebMKS over wss):\n"
         << "  --vcenter <host>    vCenter/ESXi host; enables VMware mode\n"
         << "  --vm <name>         VM name to open the console for\n"
         << "  --user <name>       vCenter username (or $VCENTER_USER)\n"
         << "  --resolution WxH    Ask the guest (via VMware Tools) for this size first\n"
         << "  Password is read from $VCENTER_PASSWORD.\n\n"
+        << "Proxmox console (noVNC over wss, port 8006):\n"
+        << "  --proxmox <host>    Proxmox host; enables Proxmox mode\n"
+        << "  --vm <name>         Guest name (looked up across the cluster), or\n"
+        << "  --vmid <n>          Guest id; with --node <name> unless the cluster has one\n"
+        << "  --lxc               The guest is a container rather than a VM\n"
+        << "  --token <t>         API token 'user@realm!id=uuid' (or $PROXMOX_TOKEN), or\n"
+        << "  --user <name>       e.g. root@pam (or $PROXMOX_USER) with $PROXMOX_PASSWORD\n\n"
 #endif
         << "TLS (wss:// and vCenter):\n"
         << "  --ca-file <pem>     Trust this CA bundle in addition to the system store\n"
@@ -160,6 +168,9 @@ int main(int argc, char** argv) {
     std::string password;
     std::string url;
     std::string vcenterHost, vmName, vcenterUser, resolution, caFile;
+    std::string proxmoxHost, proxmoxNode, proxmoxToken;
+    int vmid = 0;
+    bool lxc = false;
     bool insecure = false;
     std::string out = "screenshot.png";
     int timeoutMs = 3000;
@@ -173,6 +184,11 @@ int main(int argc, char** argv) {
         if (arg == "-h" || arg == "--help") { usage(argv[0]); return 0; }
         if (arg == "--insecure") { insecure = true; continue; }
         if (arg == "--wake") { wake = true; continue; }
+        if (arg == "--lxc") { lxc = true; continue; }
+        if (const char* v = option(argc, argv, i, "--proxmox"))    { proxmoxHost = v; continue; }
+        if (const char* v = option(argc, argv, i, "--node"))       { proxmoxNode = v; continue; }
+        if (const char* v = option(argc, argv, i, "--vmid"))       { vmid = std::atoi(v); continue; }
+        if (const char* v = option(argc, argv, i, "--token"))      { proxmoxToken = v; continue; }
         if (arg == "-v" || arg == "--verbose") { verbose = true; continue; }
         if (const char* v = option(argc, argv, i, "--host"))       { host = v; continue; }
         if (const char* v = option(argc, argv, i, "--display"))    { display = std::atoi(v); continue; }
@@ -192,8 +208,53 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    std::vector<std::string> upgradeHeaders;
     try {
-#ifdef CPP_VNC_HAVE_VMWARE
+#ifdef CPP_VNC_HAVE_CONSOLE
+        if (!proxmoxHost.empty()) {
+            rfb::proxmox::Credentials creds;
+            creds.host = proxmoxHost;
+            creds.apiToken = proxmoxToken.empty() ? fromEnv("PROXMOX_TOKEN") : proxmoxToken;
+            creds.username = vcenterUser.empty() ? fromEnv("PROXMOX_USER") : vcenterUser;
+            creds.password = fromEnv("PROXMOX_PASSWORD");
+            creds.insecure = insecure;
+            creds.caFile = caFile;
+            creds.verbose = verbose;
+            if (creds.apiToken.empty() && (creds.username.empty() || creds.password.empty())) {
+                std::cerr << "ERROR: pass --token (or $PROXMOX_TOKEN), or --user with $PROXMOX_PASSWORD\n";
+                return 2;
+            }
+
+            rfb::proxmox::VmRef vm;
+            if (!vmName.empty()) {
+                vm = rfb::proxmox::findVm(creds, vmName);
+                std::cout << "Guest '" << vmName << "' is " << (vm.lxc ? "lxc " : "qemu ") << vm.vmid
+                          << " on node " << vm.node << "\n";
+            } else if (vmid > 0) {
+                vm.vmid = vmid;
+                vm.lxc = lxc;
+                vm.node = proxmoxNode;
+                if (vm.node.empty()) {
+                    const std::vector<std::string> nodes = rfb::proxmox::listNodes(creds);
+                    if (nodes.size() != 1) {
+                        std::cerr << "ERROR: cluster has " << nodes.size() << " nodes; pass --node\n";
+                        return 2;
+                    }
+                    vm.node = nodes.front();
+                }
+            } else {
+                std::cerr << "ERROR: --proxmox requires --vm <name> or --vmid <n>\n";
+                return 2;
+            }
+
+            const rfb::proxmox::ConsoleTicket ticket = rfb::proxmox::acquireConsoleTicket(creds, vm);
+            std::cout << "Console ticket acquired; connecting to " << ticket.host << ":" << ticket.port
+                      << " (VNC port " << ticket.vncPort << ") ...\n";
+            url = ticket.websocketUrl();
+            upgradeHeaders = ticket.upgradeHeaders();
+            password = ticket.rfbPassword();
+        }
+
         if (!vcenterHost.empty()) {
             if (vmName.empty()) { std::cerr << "ERROR: --vcenter requires --vm\n"; return 2; }
             rfb::vmware::VCenterCredentials creds;
@@ -224,8 +285,8 @@ int main(int argc, char** argv) {
             url = ticket.websocketUrl();
         }
 #else
-        if (!vcenterHost.empty()) {
-            std::cerr << "ERROR: built without VMware support (CPP_VNC_BUILD_VMWARE=OFF)\n";
+        if (!vcenterHost.empty() || !proxmoxHost.empty()) {
+            std::cerr << "ERROR: built without console support (CPP_VNC_BUILD_CONSOLE=OFF)\n";
             return 2;
         }
 #endif
@@ -250,9 +311,11 @@ int main(int argc, char** argv) {
 
         client.setTLSVerify(!insecure);
         if (!caFile.empty()) client.setTLSCAFile(caFile);
+        if (!upgradeHeaders.empty()) client.setExtraHeaders(upgradeHeaders);
 
         if (websocket) {
-            std::cout << "Connecting to " << url.substr(0, url.find("/ticket/")) << " ...\n";
+            // Tickets are credentials: print the URL only up to the path.
+            std::cout << "Connecting to " << url.substr(0, url.find('/', url.find("://") + 3)) << " ...\n";
             client.connect(url, 0, password);
         } else {
             std::cout << "Connecting to " << host << ":" << (5900 + display) << " ...\n";
