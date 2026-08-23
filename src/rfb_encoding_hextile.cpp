@@ -384,7 +384,7 @@ std::vector<U32> decodeHextile(const std::vector<U8>& data, U16 width, U16 heigh
                         // Clip in x and y separately. Testing only the linear index
                         // lets a subrect that overruns the right edge wrap onto
                         // the next row, painting its colour into unrelated
-                        // pixels — the encoded nibbles permit sx+sw up to 31,
+                        // pixels - the encoded nibbles permit sx+sw up to 31,
                         // past the 16-pixel tile.
                         //
                         // Hardening only. Measured against a real server this

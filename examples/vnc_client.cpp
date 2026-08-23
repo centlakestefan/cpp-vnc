@@ -143,9 +143,9 @@ std::string get_encoding_names(const std::vector<rfb::S32>& encodings) {
 
 // Saves the client's composite framebuffer as a PNG.
 //
-// rfb::Client keeps the whole screen up to date itself — every decoded
+// rfb::Client keeps the whole screen up to date itself - every decoded
 // rectangle, CopyRect and DesktopSize is applied to Client::framebuffer()
-// before onFramebufferUpdate fires — so an application only has to convert
+// before onFramebufferUpdate fires - so an application only has to convert
 // pixels from the negotiated format when it wants to render.
 static void saveAsPng(const rfb::Framebuffer& fb, const std::string& filename) {
     const rfb::PixelFormat& fmt = fb.pixelFormat();
@@ -179,21 +179,21 @@ int main(int argc, char* argv[]) {
         std::cout << "==================\n\n";
         std::cout << "Usage: " << argv[0] << " [host] [display] [password] [--encodings=LIST]\n\n";
         std::cout << "Arguments:\n";
-        std::cout << "  host        - VNC server hostname or IP (default: localhost)\n";
-        std::cout << "  display     - VNC display number (default: 0, connects to port 5900)\n";
-        std::cout << "  password    - VNC password (default: empty, for no authentication)\n";
+        std::cout << "  host       - VNC server hostname or IP (default: localhost)\n";
+        std::cout << "  display    - VNC display number (default: 0, connects to port 5900)\n";
+        std::cout << "  password   - VNC password (default: empty, for no authentication)\n";
         std::cout << "  --encodings - Comma-separated list of encodings to advertise\n\n";
         std::cout << "Available encodings:\n";
-        std::cout << "  zrle     - ZRLE encoding (most efficient, compressed)\n";
-        std::cout << "  trle     - TRLE encoding (good compression)\n";
-        std::cout << "  hextile  - Hextile encoding (tile-based)\n";
-        std::cout << "  rre      - RRE encoding (simple compression)\n";
+        std::cout << "  zrle    - ZRLE encoding (most efficient, compressed)\n";
+        std::cout << "  trle    - TRLE encoding (good compression)\n";
+        std::cout << "  hextile - Hextile encoding (tile-based)\n";
+        std::cout << "  rre     - RRE encoding (simple compression)\n";
         std::cout << "  copyrect - CopyRect encoding (for repeated content)\n";
-        std::cout << "  raw      - Raw encoding (uncompressed, always supported)\n";
-        std::cout << "  cursor   - Cursor pseudo-encoding\n";
-        std::cout << "  desktop  - DesktopSize pseudo-encoding\n";
-        std::cout << "  all      - All encodings\n";
-        std::cout << "  default  - Safe encodings only (copyrect,raw,cursor,desktop)\n\n";
+        std::cout << "  raw     - Raw encoding (uncompressed, always supported)\n";
+        std::cout << "  cursor  - Cursor pseudo-encoding\n";
+        std::cout << "  desktop - DesktopSize pseudo-encoding\n";
+        std::cout << "  all     - All encodings\n";
+        std::cout << "  default - Safe encodings only (copyrect,raw,cursor,desktop)\n\n";
         std::cout << "Examples:\n";
         std::cout << "  " << argv[0] << " 192.168.1.100 1 mypassword\n";
         std::cout << "  Connects to 192.168.1.100:5901 with default encodings\n\n";

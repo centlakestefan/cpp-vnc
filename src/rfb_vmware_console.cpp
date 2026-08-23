@@ -79,8 +79,8 @@ std::string extractTag(const std::string& xml, const std::string& tag) {
 
 // Like extractTag, but tolerates attributes on the opening tag.
 //
-// RetrievePropertiesEx types the values it returns — `<val
-// xsi:type="VirtualMachineToolsStatus">toolsOk</val>` — so an exact "<val>"
+// RetrievePropertiesEx types the values it returns - `<val
+// xsi:type="VirtualMachineToolsStatus">toolsOk</val>` - so an exact "<val>"
 // match never finds them. The nested elements inside a structured value, such
 // as guest.screen's width and height, are plain and the exact version reads
 // those.
@@ -127,7 +127,7 @@ std::string describe(const httplib::Result& res) {
 
 // vim25 reports application errors as SOAP faults carrying HTTP 500, and its
 // <faultstring> is often empty. The fault's real name is the first element
-// inside <detail> — "ToolsUnavailableFault", "InvalidPowerStateFault" — which
+// inside <detail> - "ToolsUnavailableFault", "InvalidPowerStateFault" - which
 // is the part worth putting in front of a user.
 std::string describeFault(const httplib::Result& res) {
     if (!res) return httplib::to_string(res.error());
@@ -152,7 +152,7 @@ std::string describeFault(const httplib::Result& res) {
 //
 // On vSphere 7.0+ /api/session answers with a bare JSON string. On older
 // deployments the same path is the legacy vAPI *JSON-RPC* endpoint, which
-// answers HTTP 200 carrying {"jsonrpc":..,"error":{..}} — a success status
+// answers HTTP 200 carrying {"jsonrpc":..,"error":{..}} - a success status
 // wrapping a failure. Status alone therefore cannot decide whether login
 // worked; the body has to be inspected.
 std::string tokenFromBody(const std::string& body) {
@@ -164,12 +164,12 @@ std::string tokenFromBody(const std::string& body) {
             return json["value"].get<std::string>();
         }
     } catch (const nlohmann::json::exception&) {
-        // Not JSON, or not a shape we recognise — treat as no token.
+        // Not JSON, or not a shape we recognise - treat as no token.
     }
     return {};
 }
 
-// Step 1 — REST session token, used only to look the VM up by name.
+// Step 1 - REST session token, used only to look the VM up by name.
 std::string restLogin(httplib::SSLClient& client, const VCenterCredentials& credentials) {
     client.set_basic_auth(credentials.username.c_str(), credentials.password.c_str());
 
@@ -196,7 +196,7 @@ std::string restLogin(httplib::SSLClient& client, const VCenterCredentials& cred
     fail("REST login", lastError);
 }
 
-// Step 2 — resolve the VM name to a managed object id such as "vm-123".
+// Step 2 - resolve the VM name to a managed object id such as "vm-123".
 std::string findVmId(httplib::SSLClient& client,
                      const std::string& sessionToken,
                      const std::string& vmName) {
@@ -258,7 +258,7 @@ std::string findVmId(httplib::SSLClient& client,
     }
 }
 
-// Step 3a — the SOAP endpoint keeps its own session, independent of REST.
+// Step 3a - the SOAP endpoint keeps its own session, independent of REST.
 std::string soapLogin(httplib::SSLClient& client, const VCenterCredentials& credentials) {
     const std::string body =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
@@ -293,7 +293,7 @@ std::string soapLogin(httplib::SSLClient& client, const VCenterCredentials& cred
     return end == std::string::npos ? cookie.substr(from) : cookie.substr(from, end - from);
 }
 
-// Step 3b — AcquireTicket("webmks") returns the console host, port and ticket.
+// Step 3b - AcquireTicket("webmks") returns the console host, port and ticket.
 ConsoleTicket acquireTicket(httplib::SSLClient& client,
                             const std::string& soapCookie,
                             const std::string& vmId) {
@@ -371,7 +371,7 @@ httplib::Result soapCall(VmSession& session, const std::string& body) {
     return session.client->Post("/sdk", headers, body, "text/xml; charset=utf-8");
 }
 
-// Reads guest.screen — what VMware Tools inside the guest reports the display
+// Reads guest.screen - what VMware Tools inside the guest reports the display
 // to be. This is the only trustworthy confirmation that a resize took effect;
 // SetScreenResolution returning cleanly only means the request was delivered.
 ScreenSize readGuestScreen(VmSession& session) {
@@ -407,7 +407,7 @@ ScreenSize readGuestScreen(VmSession& session) {
 }
 
 // Reads guest.toolsStatus: toolsOk, toolsOld, toolsNotRunning,
-// toolsNotInstalled — or empty if the property could not be read.
+// toolsNotInstalled - or empty if the property could not be read.
 //
 // Asked only once a request has already been refused, to turn "the guest is not
 // answering" into which of two very different situations that is. Tools that is
@@ -449,7 +449,7 @@ ConsoleTicket acquireConsoleTicket(const VCenterCredentials& credentials,
     ConsoleTicket ticket = acquireTicket(*session.client, session.soapCookie, session.vmId);
     if (ticket.host.empty()) ticket.host = credentials.host;
 
-    // The ticket itself is a bearer credential — log where, never what.
+    // The ticket itself is a bearer credential - log where, never what.
     logStep(credentials.verbose,
             "console at " + ticket.host + ":" + std::to_string(ticket.port));
     return ticket;
@@ -475,7 +475,7 @@ ScreenSize setScreenResolution(const VCenterCredentials& credentials,
         "</vim25:SetScreenResolution></soapenv:Body></soapenv:Envelope>";
 
     // ToolsUnavailableFault means the request reached vCenter and VMware Tools
-    // was not there to take it — still starting after a boot, or restarting
+    // was not there to take it - still starting after a boot, or restarting
     // after an upgrade. It is transient by definition, so it is waited out
     // rather than reported: the same `timeoutSeconds` the guest gets to apply a
     // mode, since a guest that has just booted is exactly the case where Tools

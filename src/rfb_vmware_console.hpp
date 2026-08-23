@@ -31,7 +31,7 @@ struct ConsoleTicket {
     int         port = 0;
     std::string ticket;
 
-    // wss://<host>:<port>/ticket/<ticket> — the WebMKS endpoint.
+    // wss://<host>:<port>/ticket/<ticket> - the WebMKS endpoint.
     std::string websocketUrl() const;
 };
 
@@ -54,7 +54,7 @@ struct ScreenSize {
     // Why there is no size, when there is none: "VMware Tools is not installed
     // in the guest", "VMware Tools did not answer within 30s". Empty when the
     // guest answered. The caller carries on either way, so this is what it has
-    // to tell whoever is watching — a fault name alone reads as a defect in the
+    // to tell whoever is watching - a fault name alone reads as a defect in the
     // tool rather than a condition in the guest.
     std::string note;
 
@@ -67,7 +67,7 @@ struct ScreenSize {
 // which is why a VM last opened in the vSphere web client comes up at an odd
 // size like 1904x861: the browser asked VMware Tools to match its viewport and
 // the guest kept that setting afterwards. Call this before acquiring a console
-// ticket — resizing an established RFB session would mean handling a desktop
+// ticket - resizing an established RFB session would mean handling a desktop
 // size change mid-stream, which VncSession does not do.
 //
 // This is a request to software inside the guest, not a hardware setting. It
@@ -77,7 +77,7 @@ struct ScreenSize {
 //
 // Returns the size the guest reports once it settles. If it never reaches the
 // requested size within `timeoutSeconds` this returns the last size seen
-// rather than throwing, so the caller can decide whether to carry on — a guest
+// rather than throwing, so the caller can decide whether to carry on - a guest
 // that refuses a mode is not a reason to abandon the session. An invalid
 // ScreenSize means the guest reported nothing at all, and `note` says why.
 //
@@ -87,7 +87,7 @@ struct ScreenSize {
 // same way rather than thrown. Nothing about a resolution that could not be set
 // justifies abandoning a console that works.
 //
-// Throws std::runtime_error only when the request was genuinely rejected —
+// Throws std::runtime_error only when the request was genuinely rejected - 
 // the VM powered off, the credentials refused, the VM unknown. Those answer
 // identically however many times they are asked.
 ScreenSize setScreenResolution(const VCenterCredentials& credentials,

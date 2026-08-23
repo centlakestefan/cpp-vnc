@@ -1,8 +1,8 @@
 // Smoke test: connect to a VNC server (or a VMware VM console), capture the
 // screen, write a PNG. No UI, no event loop beyond what the capture needs.
 //
-// This exists to prove the whole client stack end to end — transport, TLS,
-// handshake, decoders, framebuffer compositing — against a real server from
+// This exists to prove the whole client stack end to end - transport, TLS,
+// handshake, decoders, framebuffer compositing - against a real server from
 // the command line, which is where most of the bugs this library has had were
 // found. It is also the reference for how a consumer is meant to drive
 // rfb::Client when all it wants is the picture.

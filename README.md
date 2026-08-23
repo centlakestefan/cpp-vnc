@@ -43,9 +43,9 @@ The library supports multiple encoding types for efficient framebuffer transmiss
 - **Callback Architecture**: Event-driven design with customizable callbacks
 - **Network Abstraction**: Clean separation of protocol logic and transport layer
 - **Transport Layer Options**: 
-  - TCP: Direct TCP socket connections
-  - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade (`Sec-WebSocket-Protocol: binary`)
-  - TLS/SSL: Secure connections for WebSocket transport (wss://), certificates verified by default
+ - TCP: Direct TCP socket connections
+ - WebSocket: RFC 6455 WebSocket protocol with HTTP/1.1 upgrade (`Sec-WebSocket-Protocol: binary`)
+ - TLS/SSL: Secure connections for WebSocket transport (wss://), certificates verified by default
 - **Composite Framebuffer**: the client applies every rectangle (incl. CopyRect, DesktopSize) so the whole screen is always available
 - **VMware Consoles**: acquire a WebMKS ticket from vCenter/ESXi and open the VM console as RFB over wss://
 - **Buffer Management**: Efficient buffer operations with automatic resizing
@@ -94,8 +94,8 @@ cpp-vnc/
 - **OpenSSL 3.x** (`find_package(OpenSSL)`): DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS for `wss://`
 - **zlib** (`find_package(ZLIB)`): ZRLE
 - Fetched automatically at configure time (FetchContent):
-  - **GoogleTest 1.17.0** â€” tests (`CPP_VNC_BUILD_TESTS`, default ON)
-  - **cpp-httplib 0.15.3** and **nlohmann/json 3.11.3** â€” the VMware console helper only (`CPP_VNC_BUILD_VMWARE`, default ON)
+ - **GoogleTest 1.17.0** - tests (`CPP_VNC_BUILD_TESTS`, default ON)
+ - **cpp-httplib 0.15.3** and **nlohmann/json 3.11.3** - the VMware console helper only (`CPP_VNC_BUILD_VMWARE`, default ON)
 
 On Windows with Strawberry Perl's MinGW toolchain both OpenSSL and zlib are already on the path; with MSVC use vcpkg or point `OPENSSL_ROOT_DIR` / `ZLIB_ROOT` at an install.
 
@@ -133,7 +133,7 @@ To use the library from another CMake project, `add_subdirectory(cpp-vnc)` (or F
 
 ### vnc-smoketest
 
-The quickest way to prove the whole stack against a real server â€” transport, TLS, handshake, decoders, framebuffer compositing â€” from the command line:
+The quickest way to prove the whole stack against a real server - transport, TLS, handshake, decoders, framebuffer compositing - from the command line:
 
 ```bash
 # Plain VNC
@@ -223,7 +223,7 @@ client.setTLSCAFile("corp-ca.pem");   // optional: trust a private CA as well as
 client.connect("wss://esxi.example:443/ticket/" + ticket, 0, "");
 ```
 
-Certificates are **verified by default** (chain against the platform store â€” the Windows ROOT store is imported automatically â€” plus hostname check). The upgrade request offers `Sec-WebSocket-Protocol: binary`, which VMware WebMKS requires.
+Certificates are **verified by default** (chain against the platform store - the Windows ROOT store is imported automatically - plus hostname check). The upgrade request offers `Sec-WebSocket-Protocol: binary`, which VMware WebMKS requires.
 
 ### VMware VM consoles
 

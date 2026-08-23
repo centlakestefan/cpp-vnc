@@ -128,7 +128,7 @@ int main(int argc, char* argv[]) {
         std::cout << "==================\n\n";
         std::cout << "Usage: " << argv[0] << " [display] [password]\n\n";
         std::cout << "Arguments:\n";
-        std::cout << "  display  - VNC display number (default: 0, listens on port 5900)\n";
+        std::cout << "  display - VNC display number (default: 0, listens on port 5900)\n";
         std::cout << "  password - VNC password (default: empty, no authentication required)\n\n";
         std::cout << "Example:\n";
         std::cout << "  " << argv[0] << " 1 mypassword\n";

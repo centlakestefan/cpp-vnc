@@ -1,7 +1,7 @@
 // Client tests against an in-process fake RFB server.
 //
-// The fake speaks just enough RFB 3.8 to get a client connected — version
-// exchange, security type None, ServerInit — and then does whatever the test
+// The fake speaks just enough RFB 3.8 to get a client connected - version
+// exchange, security type None, ServerInit - and then does whatever the test
 // scripts: sends hand-built framebuffer updates, or ends the connection in a
 // particular way. It uses raw sockets rather than rfb::Server so it can do
 // things a well-behaved server never would, like an abortive close.

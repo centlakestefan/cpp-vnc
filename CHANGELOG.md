@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — 2026-08-22
+## 0.2.0 - 2026-08-22
 
 Consolidates the fixes and test code that accumulated in the two consumers
 of this library (`testvnc`, `tapto-vnc`) back into the library.

@@ -326,8 +326,8 @@ bool TCPTransport::hasDataAvailable(int timeout_ms) const {
     // learns of the close only when it next tries to send, several seconds
     // later and described as a send failure.
     //
-    // Saying yes here lets receive() run and throw — "Connection closed by
-    // peer" on a clean end of stream, the OS error otherwise — which is where
+    // Saying yes here lets receive() run and throw - "Connection closed by
+    // peer" on a clean end of stream, the OS error otherwise - which is where
     // Client::processMessage() already turns a fault into onError and a
     // disconnect. Half-closed connections still deliver their buffered data
     // first, because POLLIN is set alongside POLLHUP while any remains.

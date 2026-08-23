@@ -68,10 +68,10 @@ Comprehensive test suite for the RFB (Remote Framebuffer) Protocol library imple
 ### 6. Security Types (`rfb_security_test.cpp`)
 - SecurityNone handler (challenge, verify, process)
 - SecurityVNCAuth handler
-  - Challenge generation
-  - Response verification (correct/incorrect password)
-  - DES encryption
-  - Edge cases (empty password, long password, special characters)
+ - Challenge generation
+ - Response verification (correct/incorrect password)
+ - DES encryption
+ - Edge cases (empty password, long password, special characters)
 - Security handler factory
 - Complete authentication flows
 - Multiple authentication attempts
