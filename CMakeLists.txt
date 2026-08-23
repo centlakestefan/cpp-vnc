@@ -16,6 +16,32 @@ option(CPP_VNC_BUILD_VMWARE   "Build the VMware WebMKS console helper (needs cpp
 # --- Dependencies -----------------------------------------------------------
 # OpenSSL: DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS
 # for wss://. zlib: ZRLE.
+# OpenSSL. On MSVC the usual install is Shining Light's "Win64 OpenSSL"
+# (C:/Program Files/OpenSSL-Win64), whose lib/VC/x64/<MD|MT>/ layout older
+# FindOpenSSL modules (CMake < 3.27) do not search, so it finds the headers
+# and then reports the libraries missing. Point it at them explicitly.
+if(MSVC AND NOT OPENSSL_CRYPTO_LIBRARY)
+  set(_ssl_roots "$ENV{OPENSSL_ROOT_DIR}" "$ENV{ProgramW6432}/OpenSSL-Win64"
+                 "$ENV{ProgramFiles}/OpenSSL-Win64" "C:/Program Files/OpenSSL-Win64" "C:/OpenSSL-Win64")
+  foreach(_root IN LISTS _ssl_roots)
+    if(_root AND EXISTS "${_root}/include/openssl/ssl.h")
+      file(GLOB _crypto "${_root}/lib/VC/x64/MD/libcrypto.lib" "${_root}/lib/VC/libcrypto64MD.lib"
+                        "${_root}/lib/libcrypto.lib")
+      file(GLOB _ssl    "${_root}/lib/VC/x64/MD/libssl.lib"    "${_root}/lib/VC/libssl64MD.lib"
+                        "${_root}/lib/libssl.lib")
+      if(_crypto AND _ssl)
+        list(GET _crypto 0 _crypto)
+        list(GET _ssl 0 _ssl)
+        set(OPENSSL_ROOT_DIR "${_root}" CACHE PATH "" FORCE)
+        set(OPENSSL_INCLUDE_DIR "${_root}/include" CACHE PATH "" FORCE)
+        set(OPENSSL_CRYPTO_LIBRARY "${_crypto}" CACHE FILEPATH "" FORCE)
+        set(OPENSSL_SSL_LIBRARY "${_ssl}" CACHE FILEPATH "" FORCE)
+        message(STATUS "Using OpenSSL from ${_root}")
+        break()
+      endif()
+    endif()
+  endforeach()
+endif()
 find_package(OpenSSL REQUIRED)
 
 include(FetchContent)
