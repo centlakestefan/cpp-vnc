@@ -55,24 +55,25 @@ The library supports multiple encoding types for efficient framebuffer transmiss
 
 ```
 cpp-vnc/
-├── rfb_types.hpp              # Core type definitions and enums
-├── rfb_buffer.[hpp|cpp]       # Buffer operations for reading/writing protocol data
-├── rfb_pixel_format.[hpp|cpp] # Pixel format definitions and conversions
-├── rfb_transport.hpp          # Transport layer abstraction
-├── rfb_connection.[hpp|cpp]   # TCP connection implementation
-├── rfb_websocket.[hpp|cpp]    # WebSocket transport implementation
-├── rfb_handshake.[hpp|cpp]    # Protocol handshake messages
-├── rfb_security.[hpp|cpp]     # Security type implementations
-├── rfb_messages.[hpp|cpp]     # Client-to-server messages
-├── rfb_server_messages.[hpp|cpp] # Server-to-client messages
-├── rfb_framebuffer.[hpp|cpp]  # Framebuffer management with dirty regions
-├── rfb_encoding_*.hpp         # Encoding implementations (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE)
-├── rfb_pseudo_encodings.[hpp|cpp] # Pseudo-encoding support
-├── rfb_encoding_manager.[hpp|cpp] # Encoding selection and management
-├── rfb_client.[hpp|cpp]       # VNC client implementation (keeps a composite Framebuffer)
-├── rfb_server.[hpp|cpp]       # VNC server implementation
-├── rfb_vmware_console.[hpp|cpp] # VMware WebMKS console ticket acquisition (optional)
-├── *_test.cpp                 # Unit and integration tests (gtest)
+├── src/                       # the library (one include directory)
+│   ├── rfb_types.hpp              # Core type definitions and enums
+│   ├── rfb_buffer.[hpp|cpp]       # Buffer operations for reading/writing protocol data
+│   ├── rfb_pixel_format.[hpp|cpp] # Pixel format definitions and conversions
+│   ├── rfb_transport.hpp          # Transport layer abstraction
+│   ├── rfb_connection.[hpp|cpp]   # TCP connection implementation
+│   ├── rfb_websocket.[hpp|cpp]    # WebSocket transport implementation
+│   ├── rfb_handshake.[hpp|cpp]    # Protocol handshake messages
+│   ├── rfb_security.[hpp|cpp]     # Security type implementations
+│   ├── rfb_messages.[hpp|cpp]     # Client-to-server messages
+│   ├── rfb_server_messages.[hpp|cpp] # Server-to-client messages
+│   ├── rfb_framebuffer.[hpp|cpp]  # Framebuffer management with dirty regions
+│   ├── rfb_encoding_*.hpp         # Encoding implementations (Raw, CopyRect, RRE, Hextile, TRLE, ZRLE)
+│   ├── rfb_pseudo_encodings.[hpp|cpp] # Pseudo-encoding support
+│   ├── rfb_encoding_manager.[hpp|cpp] # Encoding selection and management
+│   ├── rfb_client.[hpp|cpp]       # VNC client implementation (keeps a composite Framebuffer)
+│   ├── rfb_server.[hpp|cpp]       # VNC server implementation
+│   └── rfb_vmware_console.[hpp|cpp] # VMware WebMKS console ticket acquisition (optional)
+├── tests/*_test.cpp           # Unit and integration tests (gtest)
 ├── examples/
 │   ├── vnc_client.cpp         # Client example application
 │   ├── vnc_server.cpp         # Server example application
@@ -126,7 +127,7 @@ Targets:
 | `vnc-server` | Example server with an animated test pattern |
 | `vnc-smoketest` | Connect (TCP, WebSocket or VMware VM console), capture, write a PNG |
 
-To use the library from another CMake project, `add_subdirectory(cpp-vnc)` (or FetchContent it) and link `cpp-vnc::rfb`. Headers are included by bare name (`#include "rfb_client.hpp"`).
+To use the library from another CMake project, `add_subdirectory(cpp-vnc)` (or FetchContent it) and link `cpp-vnc::rfb`. Headers live in `src/` and are included by bare name (`#include "rfb_client.hpp"`).
 
 ## Usage
 

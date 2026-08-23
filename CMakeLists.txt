@@ -70,29 +70,29 @@ endfunction()
 
 # --- Library ----------------------------------------------------------------
 add_library(rfb STATIC
-  rfb_buffer.cpp
-  rfb_client.cpp
-  rfb_connection.cpp
-  rfb_encoding_copyrect.cpp
-  rfb_encoding_hextile.cpp
-  rfb_encoding_manager.cpp
-  rfb_encoding_raw.cpp
-  rfb_encoding_rre.cpp
-  rfb_encoding_trle.cpp
-  rfb_encoding_zrle.cpp
-  rfb_framebuffer.cpp
-  rfb_handshake.cpp
-  rfb_messages.cpp
-  rfb_pixel_format.cpp
-  rfb_pseudo_encodings.cpp
-  rfb_security.cpp
-  rfb_server.cpp
-  rfb_server_messages.cpp
-  rfb_transport.cpp
-  rfb_websocket.cpp
+  src/rfb_buffer.cpp
+  src/rfb_client.cpp
+  src/rfb_connection.cpp
+  src/rfb_encoding_copyrect.cpp
+  src/rfb_encoding_hextile.cpp
+  src/rfb_encoding_manager.cpp
+  src/rfb_encoding_raw.cpp
+  src/rfb_encoding_rre.cpp
+  src/rfb_encoding_trle.cpp
+  src/rfb_encoding_zrle.cpp
+  src/rfb_framebuffer.cpp
+  src/rfb_handshake.cpp
+  src/rfb_messages.cpp
+  src/rfb_pixel_format.cpp
+  src/rfb_pseudo_encodings.cpp
+  src/rfb_security.cpp
+  src/rfb_server.cpp
+  src/rfb_server_messages.cpp
+  src/rfb_transport.cpp
+  src/rfb_websocket.cpp
 )
 add_library(cpp-vnc::rfb ALIAS rfb)
-target_include_directories(rfb PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(rfb PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(rfb PUBLIC OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
 if(WIN32)
   target_link_libraries(rfb PUBLIC ws2_32 crypt32)
@@ -101,9 +101,9 @@ cpp_vnc_warnings(rfb)
 
 # --- VMware WebMKS console helper -------------------------------------------
 if(CPP_VNC_BUILD_VMWARE)
-  add_library(rfb_vmware STATIC rfb_vmware_console.cpp)
+  add_library(rfb_vmware STATIC src/rfb_vmware_console.cpp)
   add_library(cpp-vnc::rfb_vmware ALIAS rfb_vmware)
-  target_include_directories(rfb_vmware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_include_directories(rfb_vmware PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_link_libraries(rfb_vmware
     PRIVATE nlohmann_json::nlohmann_json httplib::httplib OpenSSL::SSL OpenSSL::Crypto)
   target_compile_definitions(rfb_vmware PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
@@ -155,7 +155,7 @@ if(CPP_VNC_BUILD_TESTS)
     rfb_integration_test
   )
   foreach(t ${CPP_VNC_TESTS})
-    add_executable(${t} ${t}.cpp)
+    add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE rfb GTest::gtest_main)
     gtest_discover_tests(${t} DISCOVERY_TIMEOUT 60)
   endforeach()
