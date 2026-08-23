@@ -29,11 +29,12 @@ build:linux:
     key: cmake-deps-linux
     paths:
       - build/_deps
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq cmake ninja-build g++ libssl-dev zlib1g-dev git
+  # Shell executor, unprivileged user: nothing can be installed from here.
+  # The runner host needs cmake >= 3.16, g++, libssl-dev and zlib1g-dev
+  # (Ninja is optional; the default Makefile generator is used).
   script:
-    - cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    - cmake --build build
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build --parallel
     - ctest --test-dir build --output-on-failure --timeout 120
   artifacts:
     paths:
