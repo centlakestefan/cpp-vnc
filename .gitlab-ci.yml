@@ -9,16 +9,20 @@ build:windows:
     key: cmake-deps-windows
     paths:
       - build/_deps
+  # CMake auto-detects Visual Studio / MSBuild (multi-config generator, so
+  # the configuration is chosen at build and test time). The runner host
+  # needs Visual Studio with C++, CMake, and Win64 OpenSSL (Shining Light,
+  # e.g. `choco install openssl`) which FindOpenSSL locates on its own.
+  # zlib is fetched and built from source when no system copy is found.
   script:
-    # Strawberry Perl's MinGW toolchain provides gcc, cmake, ninja, OpenSSL and zlib.
-    - cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    - cmake --build build
-    - ctest --test-dir build --output-on-failure --timeout 120
+    - cmake -S . -B build
+    - cmake --build build --config Release --parallel
+    - ctest --test-dir build -C Release --output-on-failure --timeout 120
   artifacts:
     paths:
-      - build/vnc-client.exe
-      - build/vnc-server.exe
-      - build/vnc-smoketest.exe
+      - build/Release/vnc-client.exe
+      - build/Release/vnc-server.exe
+      - build/Release/vnc-smoketest.exe
     expire_in: 1 week
 
 build:linux:

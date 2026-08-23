@@ -17,9 +17,25 @@ option(CPP_VNC_BUILD_VMWARE   "Build the VMware WebMKS console helper (needs cpp
 # OpenSSL: DES for VNC authentication, SHA-1 for the WebSocket handshake, TLS
 # for wss://. zlib: ZRLE.
 find_package(OpenSSL REQUIRED)
-find_package(ZLIB REQUIRED)
 
 include(FetchContent)
+
+# zlib: use the system one when present (Linux, MinGW); otherwise build it
+# from source, which is what an MSVC runner without vcpkg needs.
+find_package(ZLIB QUIET)
+if(NOT ZLIB_FOUND)
+  message(STATUS "zlib not found; fetching and building it")
+  set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(zlib
+    GIT_REPOSITORY https://github.com/madler/zlib.git
+    GIT_TAG        v1.3.1
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(zlib)
+  add_library(ZLIB::ZLIB INTERFACE IMPORTED)
+  set_target_properties(ZLIB::ZLIB PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${zlib_SOURCE_DIR};${zlib_BINARY_DIR}"
+    INTERFACE_LINK_LIBRARIES zlibstatic)
+endif()
 
 if(CPP_VNC_BUILD_VMWARE)
   set(JSON_BuildTests OFF CACHE INTERNAL "")
