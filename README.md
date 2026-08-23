@@ -1,4 +1,9 @@
-# Cpp-VNC
+# cpp-vnc
+
+[![CI](https://github.com/centlakestefan/cpp-vnc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/centlakestefan/cpp-vnc/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)
+![RFC 6143](https://img.shields.io/badge/RFC-6143-lightgrey.svg)
 
 A modern, RFC 6143 compliant C++ implementation of the Remote Framebuffer (RFB) Protocol for VNC (Virtual Network Computing) client and server applications.
 
@@ -102,7 +107,7 @@ On Windows with Strawberry Perl's MinGW toolchain both OpenSSL and zlib are alre
 ## Building
 
 ```bash
-git clone https://github.com/centlake/cpp-vnc.git
+git clone https://github.com/centlakestefan/cpp-vnc.git
 cd cpp-vnc
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
