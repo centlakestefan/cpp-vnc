@@ -20,7 +20,7 @@ option(CPP_VNC_BUILD_VMWARE   "Build the VMware WebMKS console helper (needs cpp
 # (C:/Program Files/OpenSSL-Win64), whose lib/VC/x64/<MD|MT>/ layout older
 # FindOpenSSL modules (CMake < 3.27) do not search, so it finds the headers
 # and then reports the libraries missing. Point it at them explicitly.
-if(MSVC AND NOT OPENSSL_CRYPTO_LIBRARY)
+if(MSVC AND NOT LIB_EAY_RELEASE)
   set(_ssl_roots "$ENV{OPENSSL_ROOT_DIR}" "$ENV{ProgramW6432}/OpenSSL-Win64"
                  "$ENV{ProgramFiles}/OpenSSL-Win64" "C:/Program Files/OpenSSL-Win64" "C:/OpenSSL-Win64")
   foreach(_root IN LISTS _ssl_roots)
@@ -34,8 +34,12 @@ if(MSVC AND NOT OPENSSL_CRYPTO_LIBRARY)
         list(GET _ssl 0 _ssl)
         set(OPENSSL_ROOT_DIR "${_root}" CACHE PATH "" FORCE)
         set(OPENSSL_INCLUDE_DIR "${_root}/include" CACHE PATH "" FORCE)
-        set(OPENSSL_CRYPTO_LIBRARY "${_crypto}" CACHE FILEPATH "" FORCE)
-        set(OPENSSL_SSL_LIBRARY "${_ssl}" CACHE FILEPATH "" FORCE)
+        # On MSVC FindOpenSSL derives OPENSSL_CRYPTO_LIBRARY from these
+        # per-configuration cache entries, so they are what must be set.
+        set(LIB_EAY_RELEASE "${_crypto}" CACHE FILEPATH "" FORCE)
+        set(LIB_EAY_DEBUG   "${_crypto}" CACHE FILEPATH "" FORCE)
+        set(SSL_EAY_RELEASE "${_ssl}"    CACHE FILEPATH "" FORCE)
+        set(SSL_EAY_DEBUG   "${_ssl}"    CACHE FILEPATH "" FORCE)
         message(STATUS "Using OpenSSL from ${_root}")
         break()
       endif()
