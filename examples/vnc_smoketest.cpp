@@ -214,9 +214,21 @@ int main(int argc, char** argv) {
         if (!proxmoxHost.empty()) {
             rfb::proxmox::Credentials creds;
             creds.host = proxmoxHost;
-            creds.apiToken = proxmoxToken.empty() ? fromEnv("PROXMOX_TOKEN") : proxmoxToken;
-            creds.username = vcenterUser.empty() ? fromEnv("PROXMOX_USER") : vcenterUser;
-            creds.password = fromEnv("PROXMOX_PASSWORD");
+            // Explicit flags beat environment variables: --user must not be
+            // shadowed by a stale $PROXMOX_TOKEN (the helper prefers a token
+            // whenever one is set), and --token wins over $PROXMOX_USER.
+            if (!proxmoxToken.empty()) {
+                creds.apiToken = proxmoxToken;
+            } else if (!vcenterUser.empty()) {
+                creds.username = vcenterUser;
+                creds.password = fromEnv("PROXMOX_PASSWORD");
+            } else {
+                creds.apiToken = fromEnv("PROXMOX_TOKEN");
+                if (creds.apiToken.empty()) {
+                    creds.username = fromEnv("PROXMOX_USER");
+                    creds.password = fromEnv("PROXMOX_PASSWORD");
+                }
+            }
             creds.insecure = insecure;
             creds.caFile = caFile;
             creds.verbose = verbose;
