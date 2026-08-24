@@ -17,7 +17,13 @@
 //      with the auth cookie / Authorization header on the upgrade request
 //
 // Verified end to end against Proxmox VE (2026-08: login, node discovery,
-// vncproxy, cookie on the upgrade, RFB handshake, framebuffer).
+// vncproxy, cookie on the upgrade, RFB handshake, framebuffer; qemu and lxc).
+//
+// LXC consoles differ from VMs: there is no shared framebuffer. Every
+// vncproxy call spawns its own vncterm + lxc-console pair on a fresh tty,
+// so a connection sees a new login prompt, not what some other console
+// session (e.g. the web UI) is showing. The terminal draws nothing until
+// a key arrives - send Return (keysym 0xFF0D) to provoke the prompt.
 
 #include <string>
 #include <vector>

@@ -66,6 +66,8 @@ void usage(const char* argv0) {
         << "  --encodings <list>  Comma-separated subset to offer the server,\n"
         << "                      e.g. raw | hextile | zrle,hextile,raw\n"
         << "  --wake              Tap Shift first, to dismiss a blank screen saver\n"
+        << "  --enter             Tap Return first - a fresh text console (Proxmox\n"
+        << "                      lxc/vncterm) often draws nothing until a key arrives\n"
         << "  -v, --verbose       Log each step\n"
         << "  -h, --help          Show this help\n";
 }
@@ -177,6 +179,7 @@ int main(int argc, char** argv) {
     int settleMs = 300;
     bool verbose = false;
     bool wake = false;
+    bool enter = false;
     std::string encodings;
 
     for (int i = 1; i < argc; ++i) {
@@ -184,6 +187,7 @@ int main(int argc, char** argv) {
         if (arg == "-h" || arg == "--help") { usage(argv[0]); return 0; }
         if (arg == "--insecure") { insecure = true; continue; }
         if (arg == "--wake") { wake = true; continue; }
+        if (arg == "--enter") { enter = true; continue; }
         if (arg == "--lxc") { lxc = true; continue; }
         if (const char* v = option(argc, argv, i, "--proxmox"))    { proxmoxHost = v; continue; }
         if (const char* v = option(argc, argv, i, "--node"))       { proxmoxNode = v; continue; }
@@ -316,7 +320,19 @@ int main(int argc, char** argv) {
             if (verbose) std::cerr << "[rfb] disconnected" << (lastError.empty() ? "" : ": " + lastError) << "\n";
         };
         callbacks.onFramebufferUpdate = [&](const rfb::FramebufferUpdateMsg& msg) {
-            if (verbose) std::cerr << "[rfb] update with " << msg.rectangles.size() << " rectangle(s)\n";
+            if (verbose) {
+                std::cerr << "[rfb] update with " << msg.rectangles.size() << " rectangle(s)\n";
+                for (const rfb::Rectangle& r : msg.rectangles) {
+                    size_t nonzero = 0;
+                    for (rfb::U32 px : r.decodedPixels) {
+                        if (px != 0) ++nonzero;
+                    }
+                    std::cerr << "[rfb]   enc " << r.encodingType << ": " << r.width << "x" << r.height
+                              << " at " << r.xPosition << "," << r.yPosition
+                              << ", " << r.pixelData.size() << " bytes -> " << r.decodedPixels.size()
+                              << " px (" << nonzero << " non-zero)\n";
+                }
+            }
             client.framebuffer().clearDirtyRegions();
         };
         client.setCallbacks(callbacks);
@@ -344,6 +360,7 @@ int main(int argc, char** argv) {
 
         if (!info.pixelFormat.trueColorFlag) {
             // Ask for something we can render rather than tracking a colour map.
+            if (verbose) std::cerr << "[rfb] palette format offered; requesting RGB888\n";
             client.setPixelFormat(rfb::pixelFormatRgb888());
         }
 
@@ -358,6 +375,16 @@ int main(int argc, char** argv) {
                   static_cast<rfb::S32>(rfb::EncodingType::DesktopSizePseudo)}
             : parseEncodings(encodings);
         client.setEncodings(offered);
+
+        if (enter) {
+            // A key a text console responds to: it redraws the prompt line.
+            constexpr rfb::U32 kReturn = 0xFF0D;
+            client.sendKeyEvent(kReturn, true);
+            std::this_thread::sleep_for(milliseconds(60));
+            client.sendKeyEvent(kReturn, false);
+            std::this_thread::sleep_for(milliseconds(500));
+            std::cout << "Sent Return.\n";
+        }
 
         if (wake) {
             // Shift dismisses a blank screen saver but types nothing.
@@ -376,6 +403,14 @@ int main(int argc, char** argv) {
         }
 
         const rfb::Framebuffer& fb = client.framebuffer();
+        if (verbose) {
+            size_t nonzero = 0;
+            for (rfb::U32 px : fb.pixels()) {
+                if (px != 0) ++nonzero;
+            }
+            std::cerr << "[rfb] composite: " << nonzero << " of " << fb.pixels().size()
+                      << " pixels non-zero, " << int(fb.pixelFormat().bitsPerPixel) << "bpp\n";
+        }
         const std::vector<unsigned char> rgb = toRgb(fb);
         if (!stbi_write_png(out.c_str(), fb.width(), fb.height(), 3, rgb.data(), fb.width() * 3)) {
             std::cerr << "ERROR: failed to write " << out << "\n";
