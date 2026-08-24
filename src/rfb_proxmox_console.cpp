@@ -87,8 +87,14 @@ Session open(const Credentials& c) {
         return s;
     }
 
-    logStep(c.verbose, "logging in to " + c.host + " as " + c.username);
-    const httplib::Params form = {{"username", c.username}, {"password", c.password}};
+    // The API wants "user@realm". A bare name almost always means PAM, and
+    // sending it without the realm fails with an unexplained 401.
+    std::string username = c.username;
+    if (username.find('@') == std::string::npos) {
+        username += "@pam";
+    }
+    logStep(c.verbose, "logging in to " + c.host + " as " + username);
+    const httplib::Params form = {{"username", username}, {"password", c.password}};
     auto res = s.client->Post("/api2/json/access/ticket", form);
     if (!res || res->status != 200) fail("login", describe(res));
 
