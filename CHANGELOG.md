@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 - 2026-08-24
+
+### Added
+- **Proxmox VE console support.** `rfb_proxmox_console.hpp` (`rfb::proxmox`): API token or username/password login (a bare username gets the pam realm), guest lookup by name across the cluster, node auto-discovery, `vncproxy` ticket, and the `wss://.../vncwebsocket` URL plus the auth header the WebSocket upgrade must carry. Wire-verified against a real node: both auth paths, qemu and lxc consoles, and vncterm honouring `setPixelFormat(RGB888)` from its 8bpp palette default. Each lxc connection is its own tty session by design - there is no shared container framebuffer.
+- `Transport::setExtraHeaders()` / `Client::setExtraHeaders()`: additional HTTP headers on the WebSocket upgrade request (Proxmox needs `Cookie: PVEAuthCookie=...` or `Authorization: PVEAPIToken=...`). Header values are validated against control characters.
+- `vnc-smoketest`: `--proxmox`, `--vmid`, `--node`, `--lxc`, `--token`; `--enter` taps Return for text consoles that draw nothing until a key arrives; `-v` prints per-rectangle decode diagnostics (encoding, wire bytes, decoded and non-zero pixel counts).
+
+### Changed
+- The console helper target is `rfb_console` (`cpp-vnc::rfb_console`, option `CPP_VNC_BUILD_CONSOLE`), holding both the VMware and Proxmox helpers.
+- `vnc-smoketest`: explicit `--user`/`--token` beat `$PROXMOX_TOKEN`/`$PROXMOX_USER` from the environment.
+
 ## 0.2.0 - 2026-08-22
 
 Consolidates the fixes and test code that accumulated in the two consumers
@@ -35,8 +46,6 @@ of this library (`testvnc`, `tapto-vnc`) back into the library.
 - Decoder unit tests wrote pixel values big-endian with `Buffer::writeU32` against a little-endian pixel format, RRE tests had the count/background fields swapped, and ZRLE tests passed wire bytes to a decoder that takes inflated tile data. The decoders were right; the tests now are too.
 
 ### Added
-- `rfb_proxmox_console.hpp` (`rfb::proxmox`): Proxmox VE console access - API token or password login, guest lookup by name across the cluster, `vncproxy` ticket, `wss://.../vncwebsocket` URL and the auth header for the upgrade. `vnc-smoketest --proxmox`. Verified end to end against a real node, including VNC auth with the ticket as password.
-- `Transport::setExtraHeaders()` / `Client::setExtraHeaders()`: additional HTTP headers on the WebSocket upgrade request (Proxmox needs `Cookie: PVEAuthCookie=...` or `Authorization: PVEAPIToken=...`).
 - `Client::framebuffer()`: the client maintains a composite `rfb::Framebuffer` itself, applying every decoded rectangle, CopyRect and DesktopSize before `onFramebufferUpdate`. Both consumers had reimplemented this. `Client::updateCount()`, `ClientCallbacks::onDesktopResize`.
 - `Transport::setTLSVerify()` / `setTLSCAFile()` virtuals, forwarded by `Client`, so TLS policy can be set without knowing the transport type.
 - `rfb_vmware_console.hpp` (`rfb::vmware`): vSphere REST login, VM lookup, SOAP `AcquireTicket("webmks")`, `setScreenResolution()` through VMware Tools. From tapto-vnc, itself a rewrite of testvnc's `vmware_auth`/`vmware_ticket`.

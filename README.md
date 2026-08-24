@@ -538,7 +538,7 @@ Bundled third-party code: `third_party/stb_image_write.h` (public domain / MIT, 
 
 ## Version
 
-Current Version: 0.2.0 - see [CHANGELOG.md](CHANGELOG.md)
+Current Version: 0.3.0 - see [CHANGELOG.md](CHANGELOG.md)
 
 ## Authors
 
