@@ -16,9 +16,8 @@
 //          ?port={port}&vncticket={ticket}
 //      with the auth cookie / Authorization header on the upgrade request
 //
-// Written against the documented API before a server was available to test
-// against; see the notes on ConsoleTicket about what still has to be
-// confirmed on the wire.
+// Verified end to end against Proxmox VE (2026-08: login, node discovery,
+// vncproxy, cookie on the upgrade, RFB handshake, framebuffer).
 
 #include <string>
 #include <vector>
@@ -52,12 +51,9 @@ struct VmRef {
 
 // Everything needed to open the console.
 //
-// The RFB-layer password: Proxmox's noVNC authenticates with standard VNC
-// Authentication using the vncproxy ticket as the password. VNC auth only
-// uses the first eight characters of the password, and the ticket is far
-// longer, so this relies on both ends truncating identically. Believed to
-// work (it is what noVNC does) but NOT YET CONFIRMED against a real node;
-// if authentication fails, that is the first thing to look at.
+// The RFB-layer password: standard VNC Authentication with the vncproxy
+// ticket as the password. VNC auth only uses the first eight characters,
+// and both ends truncate identically - confirmed against a real node.
 struct ConsoleTicket {
     std::string host;
     int         port = 8006;       // HTTPS/WebSocket port, not the VNC port

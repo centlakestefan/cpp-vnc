@@ -35,7 +35,7 @@ of this library (`testvnc`, `tapto-vnc`) back into the library.
 - Decoder unit tests wrote pixel values big-endian with `Buffer::writeU32` against a little-endian pixel format, RRE tests had the count/background fields swapped, and ZRLE tests passed wire bytes to a decoder that takes inflated tile data. The decoders were right; the tests now are too.
 
 ### Added
-- `rfb_proxmox_console.hpp` (`rfb::proxmox`): Proxmox VE console access - API token or password login, guest lookup by name across the cluster, `vncproxy` ticket, `wss://.../vncwebsocket` URL and the auth header for the upgrade. `vnc-smoketest --proxmox`. Written against the documented API; the RFB-layer authentication (VNC auth with the ticket as password) is still to be confirmed on a real node.
+- `rfb_proxmox_console.hpp` (`rfb::proxmox`): Proxmox VE console access - API token or password login, guest lookup by name across the cluster, `vncproxy` ticket, `wss://.../vncwebsocket` URL and the auth header for the upgrade. `vnc-smoketest --proxmox`. Verified end to end against a real node, including VNC auth with the ticket as password.
 - `Transport::setExtraHeaders()` / `Client::setExtraHeaders()`: additional HTTP headers on the WebSocket upgrade request (Proxmox needs `Cookie: PVEAuthCookie=...` or `Authorization: PVEAPIToken=...`).
 - `Client::framebuffer()`: the client maintains a composite `rfb::Framebuffer` itself, applying every decoded rectangle, CopyRect and DesktopSize before `onFramebufferUpdate`. Both consumers had reimplemented this. `Client::updateCount()`, `ClientCallbacks::onDesktopResize`.
 - `Transport::setTLSVerify()` / `setTLSCAFile()` virtuals, forwarded by `Client`, so TLS policy can be set without knowing the transport type.
